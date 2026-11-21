@@ -13,7 +13,8 @@ Windows and Linux x64.
 - **No C++/CLI, no wrapper DLL.** Plain P/Invoke into libcef; the library is AOT-compatible.
 
 CEF itself comes with a runtime package for the target: `CefKit.Runtime.win-x64` or `CefKit.Runtime.linux-x64`.
-It puts libcef, its resources and `cefkit-helper` next to the application.
+It puts libcef, its resources and `cefkit-helper` next to the application. On Windows the application declares
+Windows 10 compatibility and per-monitor (v2) DPI awareness in its manifest, as `cefkit-helper` does.
 
 ```csharp
 using CefKit;

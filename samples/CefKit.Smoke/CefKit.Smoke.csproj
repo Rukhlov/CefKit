@@ -1,9 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- End-to-end check of CefKit with a real CEF: off-screen page, frames, DevTools, render process crash, shutdown -->
+  <!-- End-to-end check of CefKit with a real CEF: off-screen page, frames, DevTools, render process crash, shutdown;
+       a windowed page on Windows (Win32 through LibraryImport) -->
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <CefKitCopyRuntime>true</CefKitCopyRuntime>
   </PropertyGroup>
 

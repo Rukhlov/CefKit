@@ -8,7 +8,7 @@ namespace CefKit.Smoke;
 /// Command line of the smoke check.
 /// </summary>
 internal sealed record Options(int Seconds, int Width, int Height, bool SharedTexture, bool DisableGpu, bool NoCrash, bool SelfSubprocess, bool KeepLog,
-    string Url, IReadOnlyList<string> Switches)
+    bool Windowed, string Url, IReadOnlyList<string> Switches)
 {
     /// <summary>
     /// An animated page: every frame changes the canvas, so an off-screen browser paints continuously.
@@ -18,6 +18,13 @@ internal sealed record Options(int Seconds, int Width, int Height, bool SharedTe
         "let n=0;const g=document.getElementById('c').getContext('2d');" +
         "(function f(){n++;g.fillStyle='hsl('+(n%360)+',80%,50%)';g.fillRect(0,0,320,180);g.fillStyle='#000';" +
         "g.fillText(String(n),10,20);requestAnimationFrame(f);})();</script>";
+
+    private static readonly string AnimatedPageUrl = "data:text/html;charset=utf-8," + Uri.EscapeDataString(AnimatedPage);
+
+    /// <summary>
+    /// The page is the built-in animated one: its canvas (320 x 180 CSS pixels at the top left) changes color every frame.
+    /// </summary>
+    public bool AnimatedPageShown => Url == AnimatedPageUrl;
 
     public static Options Parse(string[] args)
     {
@@ -36,7 +43,8 @@ internal sealed record Options(int Seconds, int Width, int Height, bool SharedTe
             args.Contains("--no-crash"),
             args.Contains("--self-subprocess"),
             args.Contains("--keep-log"),
-            Value("--url") ?? "data:text/html;charset=utf-8," + Uri.EscapeDataString(AnimatedPage),
+            args.Contains("--windowed"),
+            Value("--url") ?? AnimatedPageUrl,
             args.Select((arg, i) => (arg, i)).Where(a => a.arg == "--switch" && a.i + 1 < args.Length).Select(a => args[a.i + 1]).ToList());
     }
 }
@@ -86,20 +94,25 @@ internal sealed class SmokeApp(Options options) : CefApp
 }
 
 /// <summary>
-/// State of the one browser of the check, fed by its handlers on the CEF UI thread.
+/// State of the one browser of the check, fed by its handlers on the CEF UI thread. A windowed browser is closed the
+/// way an embedder that keeps its parent window does it: DoClose destroys the browser window, so CEF never sends
+/// WM_CLOSE to the top-level window.
 /// </summary>
 internal sealed class SmokePage
 {
     private readonly int _width;
     private readonly int _height;
+    private readonly bool _windowed;
     private int _cpuFrames;
     private int _gpuFrames;
     private TaskCompletionSource _loaded = NewSignal();
+    private TaskCompletionSource<CefTerminationStatus> _terminated = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public SmokePage(int width, int height)
+    public SmokePage(int width, int height, bool windowed = false)
     {
         _width = width;
         _height = height;
+        _windowed = windowed;
         LifeSpan = new LifeSpanHandler(this);
         Load = new LoadHandler(this);
         Display = new DisplayHandler();
@@ -111,7 +124,20 @@ internal sealed class SmokePage
 
     public TaskCompletionSource Closed { get; } = NewSignal();
 
-    public TaskCompletionSource<CefTerminationStatus> Terminated { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>
+    /// The render process of the browser terminated; <see cref="ResetTerminated"/> waits for the next time.
+    /// </summary>
+    public Task<CefTerminationStatus> Terminated => _terminated.Task;
+
+    /// <summary>
+    /// Windowed browser: its window, as the host reported it when the browser was created.
+    /// </summary>
+    public nint BrowserWindow { get; private set; }
+
+    /// <summary>
+    /// Windowed browser: the window DoClose destroyed.
+    /// </summary>
+    public nint DestroyedWindow { get; private set; }
 
     public CefLifeSpanHandler LifeSpan { get; }
 
@@ -147,6 +173,8 @@ internal sealed class SmokePage
 
     public void ResetLoad() => _loaded = NewSignal();
 
+    public void ResetTerminated() => _terminated = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
     public Task WaitLoadedAsync(TimeSpan timeout) => _loaded.Task.WaitAsync(timeout);
 
     private static TaskCompletionSource NewSignal() => new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -155,7 +183,31 @@ internal sealed class SmokePage
     {
         protected override bool OnBeforePopup(CefBrowser browser, CefFrame frame, string targetUrl, string targetFrameName, bool userGesture) => true;
 
-        protected override void OnAfterCreated(CefBrowser browser) => page.Created.TrySetResult(browser.Clone());
+        protected override void OnAfterCreated(CefBrowser browser)
+        {
+            if (page._windowed)
+            {
+                using var host = browser.GetHost();
+                page.BrowserWindow = host.WindowHandle;
+            }
+
+            page.Created.TrySetResult(browser.Clone());
+        }
+
+        protected override bool DoClose(CefBrowser browser)
+        {
+            if (!page._windowed)
+            {
+                return false;
+            }
+
+            // The browser window belongs to this thread (CEF UI); destroy it after CEF returns from closing
+            using var host = browser.GetHost();
+            var window = host.WindowHandle;
+            page.DestroyedWindow = window;
+            CefRuntime.PostTask(CefThreadId.UI, () => Win32.DestroyWindow(window));
+            return true;
+        }
 
         protected override void OnBeforeClose(CefBrowser browser) => page.Closed.TrySetResult();
     }
@@ -225,7 +277,7 @@ internal sealed class SmokePage
     private sealed class RequestHandler(SmokePage page) : CefRequestHandler
     {
         protected override void OnRenderProcessTerminated(CefBrowser browser, CefTerminationStatus status, int errorCode, string errorString) =>
-            page.Terminated.TrySetResult(status);
+            page._terminated.TrySetResult(status);
     }
 }
 

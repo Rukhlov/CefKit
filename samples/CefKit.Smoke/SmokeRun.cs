@@ -72,7 +72,7 @@ internal static class SmokeRun
                     frame?.LoadUrl("chrome://crash");
                 }
 
-                var status = await page.Terminated.Task.WaitAsync(TimeSpan.FromSeconds(20));
+                var status = await page.Terminated.WaitAsync(TimeSpan.FromSeconds(20));
                 report.Step($"render process terminated ({status})", clock);
                 clock.Restart();
                 page.ResetLoad();

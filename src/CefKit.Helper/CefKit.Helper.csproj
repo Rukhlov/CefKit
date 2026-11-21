@@ -11,6 +11,9 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <OptimizationPreference>Size</OptimizationPreference>
     <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <!-- Windows: compatibility and DPI awareness that CEF expects of its sub-processes; without them the GPU process of
+         a windowed browser fails a check at start (three times, then CEF renders without GPU) -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
   </PropertyGroup>
 
   <ItemGroup>

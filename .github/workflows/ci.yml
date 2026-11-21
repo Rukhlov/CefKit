@@ -54,6 +54,15 @@ jobs:
         shell: bash
         run: bash eng/ci-smoke.sh artifacts/bin/CefKit.Smoke/release
 
+      # A page in a child window of a test window on the desktop of the runner
+      - name: Windowed smoke check (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          SMOKE_NAME: Windowed smoke check
+          SMOKE_ARGS: --windowed
+        run: bash eng/ci-smoke.sh artifacts/bin/CefKit.Smoke/release
+
       - name: Smoke check (Linux)
         if: runner.os == 'Linux'
         shell: bash

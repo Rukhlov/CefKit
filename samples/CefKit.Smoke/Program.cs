@@ -1,8 +1,10 @@
 // End-to-end check of CefKit with a real CEF: an off-screen page with animation, frames, DevTools evaluation,
 // a render process crash and recovery, closing and shutdown. Exit code 0 when every check passed.
+// --windowed (Windows): the page in a child window of a test window instead, shown on the screen for the run
+// (see WindowedRun); --shared-texture does not apply to it.
 //
 //   CefKit.Smoke [--seconds 3] [--width 800 --height 600] [--shared-texture] [--disable-gpu] [--no-crash]
-//                [--self-subprocess] [--keep-log] [--url <url>] [--switch name[=value]]...
+//                [--self-subprocess] [--keep-log] [--windowed] [--url <url>] [--switch name[=value]]...
 using System.Diagnostics;
 using CefKit;
 using CefKit.Smoke;
@@ -15,6 +17,12 @@ if (args.Any(a => a.StartsWith("--type=", StringComparison.Ordinal)))
 }
 
 var options = Options.Parse(args);
+if (options.Windowed && !OperatingSystem.IsWindows())
+{
+    Console.WriteLine("RESULT: FAILED (--windowed is Windows only for now: on Linux the parent is an X11 window)");
+    return 1;
+}
+
 var subprocess = options.SelfSubprocess ? Environment.ProcessPath! : CefRuntime.HelperPath;
 if (subprocess is null)
 {
@@ -50,7 +58,7 @@ if (!CefRuntime.Initialize(settings, new SmokeApp(options)))
 report.Step("initialize", clock);
 
 // CEF must be shut down from the thread that initialized it: the checks run asynchronously, this thread waits
-SmokeRun.RunAsync(options, report).GetAwaiter().GetResult();
+(options.Windowed ? WindowedRun.RunAsync(options, report, settings.LogFile) : SmokeRun.RunAsync(options, report)).GetAwaiter().GetResult();
 
 clock.Restart();
 CefRuntime.Shutdown();

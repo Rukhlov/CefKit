@@ -74,6 +74,18 @@ Rules of the road:
 - **Command line.** Chromium switches go in `CefApp.OnBeforeCommandLineProcessing`. The browser process command
   line has CEF's switches there already, among them `--disable-features` with the features CEF turns off:
   `AppendSwitch` replaces a value (the last one counts), `AppendToListSwitch` adds to such a list.
+- **Windows.**
+  - An executable that runs CEF declares Windows 10 compatibility and per-monitor (v2) DPI awareness in its
+    manifest, as `cefkit-helper` does (`src/CefKit.Helper/app.manifest`). A sub-process executable without them
+    (e.g. the application's own, the default .NET manifest has neither) makes the GPU process of a windowed browser
+    fail at start: three times, then CEF renders without GPU.
+  - Windowed browsers: `CefWindowInfo.Child`; the embedder sizes the browser window (`SetWindowPos`, asynchronously:
+    the window belongs to the CEF UI thread). `WS_EX_NOACTIVATE` in `WindowsExStyle` keeps creation from activating
+    the parent. To close a browser and keep its parent, `DoClose` destroys the browser window (posted to the UI
+    thread) and returns true; otherwise CEF sends `WM_CLOSE` to the top-level window.
+  - After a render process is replaced (a crash or a kill, then the next navigation), Chromium makes its widget
+    window, a child of the browser window, the foreground window, whatever `CefFocusHandler` answers. An embedder
+    whose windows must not take the foreground gives it back, as the smoke check's `TestWindow` does.
 - **Linux.**
   - `CefSettings.DisableSignalHandlers` is true by default: the .NET runtime has its own signal handlers.
   - CEF starts sub-processes directly: CefKit adds `--no-zygote` to the browser process (also with
@@ -105,7 +117,10 @@ artifacts/bin/CefKit.Smoke/debug/CefKit.Smoke     # end-to-end check with a real
 
 The smoke check opens an animated page off-screen, counts frames, evaluates JavaScript through DevTools, crashes
 the render process and reloads, then closes and shuts down; `--shared-texture` (frames must be GPU textures),
-`--disable-gpu`, `--self-subprocess`, `--seconds N` and `--switch name[=value]` vary it.
+`--disable-gpu`, `--self-subprocess`, `--seconds N` and `--switch name[=value]` vary it. `--windowed` (Windows)
+shows the page in a child window of a test window on the screen instead: window styles and bounds, frames and
+pixels, a new size, a crash and a kill of the render process, closing through `DoClose`, and that CEF neither
+activates the parent nor keeps the foreground, nor loses its GPU process.
 
 Packages, and the same smoke check built from them as an application gets them:
 

@@ -15,7 +15,8 @@ State and the work that is left: `ROADMAP.md`. Keep it current when a step is do
   platform types made neutral), `windows` and `linux` (the platform structs). Needs both distributions.
   Writes `src/CefKit/Interop/Generated*`, `CefApiVersion.cs` and `tests/CefKit.Tests/Interop/Generated*`.
 - `eng/publish-helper.ps1` — publishes `cefkit-helper` for the current OS (NativeAOT does not cross-compile
-  between operating systems).
+  between operating systems). `src/CefKit.Helper/app.manifest` — Windows 10 compatibility and per-monitor (v2) DPI
+  awareness, which CEF expects of a sub-process: without them the GPU process of a windowed browser fails at start.
 - `eng/CefRuntime.targets` — puts the extracted CEF (as hard links: the Linux `libcef.so` has 1.4 GB of symbols)
   and the helper next to samples and tests.
 - `eng/pack.ps1` — packages into `nupkgs/`: `CefKit` (managed, any OS) and `CefKit.Runtime.<rid>` of the current
@@ -27,8 +28,10 @@ State and the work that is left: `ROADMAP.md`. Keep it current when a step is do
 - `src/CefKit.Runtime/` — project of the runtime packages (not in `CefKit.slnx`, packed by `eng/pack.ps1`) and
   `build/CefKit.Runtime.<rid>.targets`: `runtime/**` of the package next to the output and publish directory for
   that RID, or for a RID-less build on that OS; opt-out `CefKitCopyRuntime=false`; chmod of the helper on Linux.
-- `samples/CefKit.Smoke` — end-to-end check with a real CEF; `samples/CefKit.Smoke.Packages` — the same sources
-  built from `nupkgs/` (own packages folder `artifacts/package-smoke/packages`, emptied of CefKit by `pack.ps1`).
+- `samples/CefKit.Smoke` — end-to-end check with a real CEF: off-screen (`SmokeRun`), or on Windows in a child
+  window of a test window (`--windowed`: `WindowedRun`, `TestWindow`, which also hands back a foreground Chromium
+  takes); `samples/CefKit.Smoke.Packages` — the same sources built from `nupkgs/` (own packages folder
+  `artifacts/package-smoke/packages`, emptied of CefKit by `pack.ps1`).
   `tests/CefKit.Tests` — runs without libcef.
 
 ## Build and check
@@ -37,7 +40,7 @@ State and the work that is left: `ROADMAP.md`. Keep it current when a step is do
 pwsh eng/fetch-cef.ps1; pwsh eng/publish-helper.ps1
 dotnet build CefKit.slnx
 dotnet test tests/CefKit.Tests
-artifacts/bin/CefKit.Smoke/debug/CefKit.Smoke(.exe) [--shared-texture] [--self-subprocess] [--disable-gpu]
+artifacts/bin/CefKit.Smoke/debug/CefKit.Smoke(.exe) [--shared-texture] [--self-subprocess] [--disable-gpu] [--windowed]
 pwsh eng/pack.ps1; dotnet build samples/CefKit.Smoke.Packages -c Release
 artifacts/bin/CefKit.Smoke.Packages/release/CefKit.Smoke(.exe)
 ```

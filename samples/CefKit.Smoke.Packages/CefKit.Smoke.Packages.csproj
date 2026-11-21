@@ -17,6 +17,8 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>..\CefKit.Smoke\app.manifest</ApplicationManifest>
     <AssemblyName>CefKit.Smoke</AssemblyName>
     <RootNamespace>CefKit.Smoke</RootNamespace>
     <CefKitPackageVersion Condition="'$(CefKitPackageVersion)' == ''">$(VersionPrefix)</CefKitPackageVersion>
