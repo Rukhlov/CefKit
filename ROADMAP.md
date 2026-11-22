@@ -1,6 +1,6 @@
 # Roadmap
 
-State on 2026-11-21 and the work that is left, written so that it can go on from another machine. Decisions and
+State on 2026-11-22 and the work that is left, written so that it can go on from another machine. Decisions and
 findings that the code does not show are recorded here as well.
 
 ## State
@@ -14,8 +14,9 @@ findings that the code does not show are recorded here as well.
     of private memory against 175 MB with the helper. On 2026-11-21: 6–7 ms with the helper; 10.5–10.7 s with the
     .NET executable in two runs of three and 77 ms in the third (Windows Error Reporting holds the crashed process,
     not always).
-  - Linux (CI only: Ubuntu 24.04, Xvfb, `--disable-gpu`): passes when CEF starts sub-processes without the zygote
-    (`--no-zygote`, the default of `CefSettings.LinuxZygote`); a crashed renderer is reported in 350–375 ms.
+  - Linux (CI: Ubuntu 24.04, Xvfb, `--disable-gpu`): passes when CEF starts sub-processes without the zygote
+    (`--no-zygote`, the default of `CefSettings.LinuxZygote`); a crashed renderer is reported in 350–375 ms. With a
+    GPU on a native machine: item 3 of Next.
 - Windowed browsers (`--windowed`, Windows; development machine 2026-11-21, monitor scale 1.5): a child window of a
   test window, Alloy style, `WS_DISABLED` and `WS_EX_NOACTIVATE` as given, bounds in physical pixels; the page at
   the monitor's 160 fps, its pixels on the screen; a new size of the parent reaches the page in 5 ms; a crash and a
@@ -58,9 +59,31 @@ findings that the code does not show are recorded here as well.
    - verbose logs of the zygote and the launcher: `--switch enable-logging=stderr --switch v=1`;
    - check what the zygote gives the helper (`--type=zygote` and its file descriptors) and whether
      `CefRuntime.ExecuteProcess` in the NativeAOT helper handles it like a C++ sub-process executable.
-3. **GPU frames on Linux.** `CefAcceleratedPaintInfo.Planes` and `Modifier` (dma-buf) exist, but no run had a GPU.
-   Run the smoke check with `--shared-texture` and without `--disable-gpu` on a Linux machine with an Intel or AMD
-   GPU; the GPU of WSL may not export dma-buf. CEF windows on Linux are X11 (XWayland under Wayland).
+3. **GPU frames on Linux.** Checked on 2026-11-22 on a native Ubuntu 26.04 machine (Intel UHD 750 with Mesa 26.0.8,
+   GeForce RTX 5070 Ti with the 595 driver) with the smoke check built from the 156.0.15.2 packages:
+   - Off-screen with `--ozone-platform=headless` and neither X nor Wayland, the GPU process starts with an explicit
+     ANGLE backend, on both GPUs: `--use-angle=vulkan` (`--enable-features=Vulkan` puts Skia on Vulkan as well) or
+     `--use-angle=gl-egl` (`EGL_PLATFORM=surfaceless` is not needed). GPU compositing, GPU rasterization and WebGL
+     are on, frames come to `OnPaint`. Without `--use-angle`, ANGLE takes OpenGL over X11 and the first GPU process
+     exits for want of a display. ANGLE is linked into `libcef.so`.
+   - WebGL without a GPU (SwiftShader) needs `--enable-unsafe-swiftshader`: with `--disable-gpu` alone a page gets no
+     WebGL context; `--use-angle=swiftshader` alone works, with a deprecation warning in the page console.
+   - `--shared-texture` under Ozone headless gives no frames at all, neither `OnAcceleratedPaint` nor `OnPaint`: the
+     headless platform has no GBM device, so the video capturer of viz cannot allocate a frame ("Unable to allocate
+     frame for first frame capture: OOM?"); `--enable-native-gpu-memory-buffers` and `--render-node-override` change
+     nothing. The smoke check's message for this case is right.
+   - Real dma-bufs come where Ozone has a GBM device on the GPU ANGLE renders with: Ozone X11 takes the X server's
+     DRI3 device (`--render-node-override` is ignored), Ozone Wayland the device of the compositor's legacy `wl_drm`
+     (mutter has it; cage and sway send only `zwp_linux_dmabuf_v1` 4 with `main_device`, which Chromium 156 receives
+     but does not open a GBM device from, so no frames; Vulkan is not supported with Ozone Wayland). A GBM device on
+     another GPU fails the import, and ANGLE on GLX (the X11 default) imports no dma-buf. A frame is one plane,
+     `CEF_COLOR_TYPE_BGRA_8888`, with the driver's modifier: Intel X-tiled (`0x0100000000000001`, stride 3584 for
+     800 pixels; Ozone X11 on the Xwayland of a headless cage on the Intel GPU, `--use-angle=gl-egl`), NVIDIA
+     block-linear (`0x0300000000606014`; Ozone Wayland under GNOME). The descriptors are dma-bufs (`fstatfs` gives
+     `DMA_BUF_MAGIC`); the capturer cycles two buffers and every call gets a new descriptor, valid during the call.
+   - Left: the smoke check prints the plane count and format only: print the modifier and plane layout and check the
+     descriptor; the pixels of a GPU frame are not checked yet. A GBM device for the headless platform is a Chromium
+     change (a patched CEF), not the binding's.
 4. **Publishing to nuget.org.** The first versions went up by hand (see State). A published version is final: any
    change is a new version (`runtimeRevision` for the runtime). Left, if wanted: an API key as a repository secret and
    a workflow job on a version tag that takes the `packages-Windows` and `packages-Linux` artifacts and pushes them
@@ -81,6 +104,10 @@ codecs is a separate runtime package with the same layout, built and distributed
 - Requirements: .NET 10 SDK or newer (`global.json` rolls forward to a newer major version), PowerShell 7, the
   NativeAOT tools (Visual Studio C++ tools on Windows; `clang` and `zlib1g-dev` on Linux). Linux run-time
   libraries and Xvfb: the `apt-get` line of `.github/workflows/ci.yml`.
+- Without PowerShell and the NativeAOT tools: the smoke check from the published packages,
+  `dotnet build samples/CefKit.Smoke.Packages -c Release -p:RestoreSources=https://api.nuget.org/v3/index.json`
+  (the versions of `VersionPrefix` and `cef-version.json` must be on nuget.org), then
+  `artifacts/bin/CefKit.Smoke.Packages/release/CefKit.Smoke`.
 - First run: `pwsh eng/fetch-cef.ps1`, `pwsh eng/publish-helper.ps1`, `dotnet build CefKit.slnx`,
   `dotnet test tests/CefKit.Tests`, then the smoke check (`xvfb-run -a` without a display; `--keep-log` keeps the CEF
   log, whose path the check prints).
