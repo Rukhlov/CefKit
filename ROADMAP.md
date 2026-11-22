@@ -35,11 +35,13 @@ findings that the code does not show are recorded here as well.
     Chromium's, not the binding's: Polywall saw the same with CefSharp. The smoke check's test window hands the
     foreground back (a foreground event hook; this process may do it while it holds the foreground) and fails only
     if a window of another process keeps it lost.
-- Packages (`eng/pack.ps1`): `CefKit` 0.1.0 and `CefKit.Runtime.<rid>` (156.0.15.1 built and checked; 156.0.15.2,
-  with the helper's manifest, not built yet), about 183 MB for win-x64 and 154 MB for linux-x64 (`libcef.so`
-  stripped from 1.4 GB); nuget.org accepts up to 250 MB. The smoke check built from the packages passes in CI on
-  both systems (first with commit 356d545). Checked on Windows besides: a RID-specific publish, a reference
-  through a library project and `CefKitCopyRuntime=false`.
+- Packages (`eng/pack.ps1`): `CefKit` 0.1.0 and `CefKit.Runtime.<rid>` 156.0.15.2 (with the helper's manifest),
+  built for nuget.org on 2026-11-22 from commit 9dd91ce (the Linux runtime with the package path fix below): 183 MB
+  for win-x64 and 154 MB for linux-x64 (`libcef.so` stripped from 1.4 GB); nuget.org accepts up to 250 MB. The
+  smoke check built from them passes on Windows and in WSL (Ubuntu 24.04), and in CI on both systems since commit
+  356d545. Checked on Windows besides: a RID-specific publish, a reference through a library project and
+  `CefKitCopyRuntime=false`. Packed on Linux, the runtime files were under `runtime//` (a double slash, also in
+  156.0.15.1): the package path is `runtime/` instead of `runtime\` now.
 
 ## Next
 

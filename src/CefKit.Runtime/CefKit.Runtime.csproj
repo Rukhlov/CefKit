@@ -35,8 +35,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- The pack task keeps the subdirectory of a wildcard item under PackagePath itself (locales/) -->
-    <None Include="$(_CefKitRuntimeDir)**" Pack="true" PackagePath="runtime\" />
+    <!--
+      The pack task keeps the subdirectory of a wildcard item under PackagePath itself (locales/). A forward slash:
+      packed on Linux, "runtime\" gave entries with a double slash (runtime//libcef.so)
+    -->
+    <None Include="$(_CefKitRuntimeDir)**" Pack="true" PackagePath="runtime/" />
     <None Include="build\$(PackageId).targets" Pack="true" PackagePath="build\;buildTransitive\" />
     <None Include="PACKAGE.md" Pack="true" PackagePath="README.md" />
     <None Include="LICENSE.md" Pack="true" PackagePath="LICENSE.md" />
