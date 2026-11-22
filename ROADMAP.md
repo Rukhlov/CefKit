@@ -36,7 +36,8 @@ findings that the code does not show are recorded here as well.
     foreground back (a foreground event hook; this process may do it while it holds the foreground) and fails only
     if a window of another process keeps it lost.
 - Packages (`eng/pack.ps1`): `CefKit` 0.1.0 and `CefKit.Runtime.<rid>` 156.0.15.2 (with the helper's manifest),
-  built for nuget.org on 2026-11-22 from commit 9dd91ce (the Linux runtime with the package path fix below): 183 MB
+  on nuget.org since 2026-11-22 (uploaded by hand), built from commit 9dd91ce (the Linux runtime with the package path
+  fix below) and checked before the upload by an application consuming them from a local folder: 183 MB
   for win-x64 and 154 MB for linux-x64 (`libcef.so` stripped from 1.4 GB); nuget.org accepts up to 250 MB. The
   smoke check built from them passes on Windows and in WSL (Ubuntu 24.04), and in CI on both systems since commit
   356d545. Checked on Windows besides: a RID-specific publish, a reference through a library project and
@@ -60,10 +61,11 @@ findings that the code does not show are recorded here as well.
 3. **GPU frames on Linux.** `CefAcceleratedPaintInfo.Planes` and `Modifier` (dma-buf) exist, but no run had a GPU.
    Run the smoke check with `--shared-texture` and without `--disable-gpu` on a Linux machine with an Intel or AMD
    GPU; the GPU of WSL may not export dma-buf. CEF windows on Linux are X11 (XWayland under Wayland).
-4. **Publishing to nuget.org.** An account and an API key as a repository secret; a workflow job on a version tag
-   that takes the `packages-Windows` and `packages-Linux` artifacts and pushes them with `--skip-duplicate`.
-   Reserve the `CefKit` ID prefix. Public packages go to nuget.org: GitHub Packages needs a token even to read
-   public NuGet packages.
+4. **Publishing to nuget.org.** The first versions went up by hand (see State). A published version is final: any
+   change is a new version (`runtimeRevision` for the runtime). Left, if wanted: an API key as a repository secret and
+   a workflow job on a version tag that takes the `packages-Windows` and `packages-Linux` artifacts and pushes them
+   with `--skip-duplicate`; reserve the `CefKit` ID prefix. Public packages go to nuget.org: GitHub Packages needs a
+   token even to read public NuGet packages.
 5. **CEF updates.** Patch releases of 156 need no regeneration (156.0.30 with Chromium 156.0.8078.96 is already on
    the CDN). For long support the next branch is the LTS 160 when it is out (an LTS lives about nine months; 150 is
    supported until April 2027): new `apiVersion`, regeneration, `runtimeRevision` back to 1.
