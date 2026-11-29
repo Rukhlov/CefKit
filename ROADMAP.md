@@ -45,9 +45,10 @@ findings that the code does not show are recorded here as well.
   `CefKitCopyRuntime=false`. Packed on Linux, the runtime files were under `runtime//` (a double slash, also in
   156.0.15.1): the package path is `runtime/` instead of `runtime\` now.
 - `CefKit` 0.2.0 (item 7: the signal handlers of .NET put back on Linux; the runtime packages stay 156.0.15.2) packed
-  on Windows on 2026-11-29 (`pwsh eng/pack.ps1 -Package CefKit`), not on nuget.org yet: the unit tests pass on
-  Windows (the two signal tests are Linux only), the smoke check built from the 0.2.0 packages passes on Windows and
-  in WSL (Ubuntu 26.04), there with `SignalCheck`.
+  on Windows from commit 2ed5118 (`pwsh eng/pack.ps1 -Package CefKit`), on nuget.org since 2026-11-29 (uploaded by
+  hand): the unit tests pass on Windows (the two signal tests are Linux only), the smoke check built from the 0.2.0
+  packages passes on Windows and in WSL (Ubuntu 26.04), there with `SignalCheck`; the `CefKit.dll` nuget.org serves is
+  the packed one byte for byte.
 
 ## Next
 
@@ -120,8 +121,8 @@ findings that the code does not show are recorded here as well.
    only. Windows: the windowed step of CI is new with the change that added it; see that its run passes (an
    interactive desktop is assumed; the pixel check reports itself skipped where the screen cannot be read).
 
-7. **Signal handlers of .NET on Linux**: done on 2026-11-29, in the `CefKit` package from 0.2.0 (packed, see State;
-   the runtime packages do not change). 0.1.0 on nuget.org does not have it: an embedder on 0.1.0 watches its
+7. **Signal handlers of .NET on Linux**: done on 2026-11-29, in the `CefKit` package from 0.2.0 (on nuget.org, see
+   State; the runtime packages do not change). 0.1.0 on nuget.org does not have it: an embedder on 0.1.0 watches its
    children through `/proc/<pid>/stat`.
    - Found by an embedder: after `cef_initialize` the .NET runtime no longer learns that a child process of the
      application has exited: `Process.WaitForExit` never returns, `HasExited` stays false and the exited child stays a
