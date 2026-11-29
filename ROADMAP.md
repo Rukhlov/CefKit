@@ -44,6 +44,10 @@ findings that the code does not show are recorded here as well.
   356d545. Checked on Windows besides: a RID-specific publish, a reference through a library project and
   `CefKitCopyRuntime=false`. Packed on Linux, the runtime files were under `runtime//` (a double slash, also in
   156.0.15.1): the package path is `runtime/` instead of `runtime\` now.
+- `CefKit` 0.2.0 (item 7: the signal handlers of .NET put back on Linux; the runtime packages stay 156.0.15.2) packed
+  on Windows on 2026-11-29 (`pwsh eng/pack.ps1 -Package CefKit`), not on nuget.org yet: the unit tests pass on
+  Windows (the two signal tests are Linux only), the smoke check built from the 0.2.0 packages passes on Windows and
+  in WSL (Ubuntu 26.04), there with `SignalCheck`.
 
 ## Next
 
@@ -116,9 +120,9 @@ findings that the code does not show are recorded here as well.
    only. Windows: the windowed step of CI is new with the change that added it; see that its run passes (an
    interactive desktop is assumed; the pixel check reports itself skipped where the screen cannot be read).
 
-7. **Signal handlers of .NET on Linux**: done in the sources on 2026-11-29, not in a published package yet. The
-   `CefKit` package 0.1.0 on nuget.org does not have it: the next version of the package carries it (the runtime
-   packages do not change). Until an embedder has that version, it watches its children through `/proc/<pid>/stat`.
+7. **Signal handlers of .NET on Linux**: done on 2026-11-29, in the `CefKit` package from 0.2.0 (packed, see State;
+   the runtime packages do not change). 0.1.0 on nuget.org does not have it: an embedder on 0.1.0 watches its
+   children through `/proc/<pid>/stat`.
    - Found by an embedder: after `cef_initialize` the .NET runtime no longer learns that a child process of the
      application has exited: `Process.WaitForExit` never returns, `HasExited` stays false and the exited child stays a
      zombie. Chromium's browser process installs its own empty SIGCHLD handler, without any condition
@@ -140,7 +144,10 @@ findings that the code does not show are recorded here as well.
      (`RestoreSignalHandlers` off) the first three fail: neither exit is seen in 5 s, `sleep` and `true` stay zombies.
    - Checked without the NativeAOT tools, with the published runtime: `dotnet build samples/CefKit.Smoke.Packages
      -c Release -p:CefKitSource=true -p:RestoreSources=https://api.nuget.org/v3/index.json` (CefKit from the sources,
-     the runtime from its package). Not run: CI and Windows (the change is inside `OperatingSystem.IsLinux()`).
+     the runtime from its package). Not run then: CI and Windows (the change is inside `OperatingSystem.IsLinux()`).
+   - The 0.2.0 packages (2026-11-29): the unit tests and the smoke check from the packages pass on Windows; in WSL
+     (Ubuntu 26.04, kernel 6.18) the smoke check passes, and there CEF also replaced SIGPIPE, which is put back with
+     the four above. CI of the change: not checked.
 
 Out of scope: builds with proprietary codecs (H.264, AAC, HEVC). CefKit ships standard CEF builds only; a build with
 codecs is a separate runtime package with the same layout, built and distributed by whoever licenses the codecs.
