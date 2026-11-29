@@ -73,17 +73,37 @@ findings that the code does not show are recorded here as well.
      frame for first frame capture: OOM?"); `--enable-native-gpu-memory-buffers` and `--render-node-override` change
      nothing. The smoke check's message for this case is right.
    - Real dma-bufs come where Ozone has a GBM device on the GPU ANGLE renders with: Ozone X11 takes the X server's
-     DRI3 device (`--render-node-override` is ignored), Ozone Wayland the device of the compositor's legacy `wl_drm`
-     (mutter has it; cage and sway send only `zwp_linux_dmabuf_v1` 4 with `main_device`, which Chromium 156 receives
-     but does not open a GBM device from, so no frames; Vulkan is not supported with Ozone Wayland). A GBM device on
-     another GPU fails the import, and ANGLE on GLX (the X11 default) imports no dma-buf. A frame is one plane,
+     DRI3 device (`--render-node-override` is ignored), Ozone Wayland the device of the compositor (Vulkan is not
+     supported with Ozone Wayland). A GBM device on another GPU fails the import, and ANGLE on GLX (the X11 default)
+     imports no dma-buf. Corrected on 2026-11-29: the legacy `wl_drm` is not needed. Chromium 156 binds
+     `zwp_linux_dmabuf_v1` 4 and opens the GBM device of its `main_device` (the GPU process gets it as
+     `--render-node-override`), so a headless cage or sway is enough: on NVIDIA frames come as is, on Intel only when
+     the compositor announces no modifiers (cage: `WLR_EGL_NO_MODIFIERS=1`; with its modifier list Chromium fails to
+     allocate the capture buffer, which modifier breaks it is not examined), and on NVIDIA that setting hangs the
+     initialization. The earlier "no frames under cage and sway" was seen on Intel only. A frame is one plane,
      `CEF_COLOR_TYPE_BGRA_8888`, with the driver's modifier: Intel X-tiled (`0x0100000000000001`, stride 3584 for
      800 pixels; Ozone X11 on the Xwayland of a headless cage on the Intel GPU, `--use-angle=gl-egl`), NVIDIA
      block-linear (`0x0300000000606014`; Ozone Wayland under GNOME). The descriptors are dma-bufs (`fstatfs` gives
      `DMA_BUF_MAGIC`); the capturer cycles two buffers and every call gets a new descriptor, valid during the call.
+   - Found on 2026-11-29 by an embedder (Polywall's web plugin for Linux: CEF on Ozone Wayland against its own
+     headless cage on the GPU of the consumer, frames copied on the GPU in the callback), runtime 156.0.15.2:
+     - With `--ozone-platform=wayland` frames without shared textures come to `OnPaint` as well, and
+       `--use-angle=gl-egl` works. The compositor is needed at start only: after it is killed pages still open and a
+       crashed GPU process comes back on the same render node.
+     - A frame is top-down (row 0 is the top row). Imported as an EGL image and a 2D texture in a context of the same
+       GPU: NVIDIA block-linear `0x0300000000606014`, Intel as the driver laid it out.
+     - A frame can arrive before the GPU has drawn it (chromiumembedded/cef#4313, closed on 2026-11-12 with CEF commit
+       57389f0 "osr: linux: Send native-handle frames after GPU work completes" on master, milestone M158; not in
+       156.0.15). Mesa puts an implicit fence on the dma-buf: under a heavy WebGL page the write was still pending in
+       497 of 498 frames (`DMA_BUF_IOCTL_EXPORT_SYNC_FILE`, 9 ms on average), and a reader on the same GPU is ordered
+       after it. The NVIDIA driver puts none (never pending), and a frame copied too early is black: 0 of about 738
+       copies for pages drawn faster than the frame period, 3–6% when the GPU is overloaded (27 ms per frame), 2 of
+       624 during 30 quick resizes; on Intel 0. Check again with a runtime that has the fix (item 5).
    - Left: the smoke check prints the plane count and format only: print the modifier and plane layout and check the
-     descriptor; the pixels of a GPU frame are not checked yet. A GBM device for the headless platform is a Chromium
-     change (a patched CEF), not the binding's.
+     descriptor; the pixels of a GPU frame are not checked yet. A GBM device for the headless platform needs no
+     patched CEF any more: Chromium commit 0e79b9ec4c16 "ozone/headless: Support GBM native pixmaps on Linux"
+     (2026-11-26, M160; chromiumembedded/cef#4356) allocates GBM pixmaps under Ozone headless when a render node is
+     there, so with CEF on Chromium 160 `OnAcceleratedPaint` should work headless as is (not checked).
 4. **Publishing to nuget.org.** The first versions went up by hand (see State). A published version is final: any
    change is a new version (`runtimeRevision` for the runtime). Left, if wanted: an API key as a repository secret and
    a workflow job on a version tag that takes the `packages-Windows` and `packages-Linux` artifacts and pushes them
@@ -95,6 +115,24 @@ findings that the code does not show are recorded here as well.
 6. **Windowed browsers on Linux** (an X11 parent), if an embedder needs them: the windowed smoke check is Windows
    only. Windows: the windowed step of CI is new with the change that added it; see that its run passes (an
    interactive desktop is assumed; the pixel check reports itself skipped where the screen cannot be read).
+
+7. **Signal handlers of .NET on Linux.** Found on 2026-11-29 by the same embedder: after `cef_initialize` the
+   .NET runtime no longer learns that a child process of the application has exited: `Process.WaitForExit` never
+   returns, `HasExited` stays false and the exited child stays a zombie. Chromium's browser process installs its own
+   empty SIGCHLD handler, without any condition (`ChromeBrowserMainPartsPosix::PreEarlyInitialization` in
+   `chrome/browser/chrome_browser_main_posix.cc`), over the one of .NET; `CefSettings.DisableSignalHandlers` (true
+   on Linux) does not prevent it. Not examined: which other handlers of .NET are replaced. The set of caught signals
+   of the process (`SigCgt` in `/proc/<pid>/status`) is the same before `cef_initialize` and after `cef_shutdown`
+   except for SIGHUP, which becomes caught: Chromium's shutdown handlers (`InstallShutdownSignalHandlers`: SIGINT,
+   SIGTERM, SIGHUP) seem to be installed too, and `content/app/content_main.cc` has `SetupSignalHandlers`, which resets
+   SIGSEGV and others to the default unless the switch `kDisableInProcessStackTraces` is given. Steps:
+   - a unit of the smoke check on Linux: start a child process before `CefRuntime.Initialize`, let it exit after,
+     and see that `Process` notices; a managed null dereference after the initialization still throws
+     `NullReferenceException`;
+   - save the dispositions of the signals .NET uses (`sigaction` for SIGCHLD, SIGINT, SIGTERM, SIGQUIT, SIGSEGV and
+     the others it catches) before `cef_initialize` and put them back after it, in `CefRuntime.Initialize`; check that
+     Chromium still reaps its own sub-processes (its handler is a no-op: it waits for them itself);
+   - until then an embedder watches its children through `/proc/<pid>/stat`.
 
 Out of scope: builds with proprietary codecs (H.264, AAC, HEVC). CefKit ships standard CEF builds only; a build with
 codecs is a separate runtime package with the same layout, built and distributed by whoever licenses the codecs.
