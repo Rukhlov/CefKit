@@ -6,7 +6,7 @@ findings that the code does not show are recorded here as well.
 ## State
 
 - Generated interop for CEF 156.0.15 (CEF API version 15600), the managed layer, the NativeAOT `cefkit-helper`,
-  514 unit tests.
+  524 unit tests.
 - The smoke check (`samples/CefKit.Smoke`), off-screen:
   - Windows (development machine and CI): 60 fps with CPU frames and with D3D11 shared textures, JavaScript through
     DevTools, a crashed renderer reported in 5–36 ms, reload in about 20 ms. With the .NET executable as the
@@ -116,23 +116,31 @@ findings that the code does not show are recorded here as well.
    only. Windows: the windowed step of CI is new with the change that added it; see that its run passes (an
    interactive desktop is assumed; the pixel check reports itself skipped where the screen cannot be read).
 
-7. **Signal handlers of .NET on Linux.** Found on 2026-11-29 by the same embedder: after `cef_initialize` the
-   .NET runtime no longer learns that a child process of the application has exited: `Process.WaitForExit` never
-   returns, `HasExited` stays false and the exited child stays a zombie. Chromium's browser process installs its own
-   empty SIGCHLD handler, without any condition (`ChromeBrowserMainPartsPosix::PreEarlyInitialization` in
-   `chrome/browser/chrome_browser_main_posix.cc`), over the one of .NET; `CefSettings.DisableSignalHandlers` (true
-   on Linux) does not prevent it. Not examined: which other handlers of .NET are replaced. The set of caught signals
-   of the process (`SigCgt` in `/proc/<pid>/status`) is the same before `cef_initialize` and after `cef_shutdown`
-   except for SIGHUP, which becomes caught: Chromium's shutdown handlers (`InstallShutdownSignalHandlers`: SIGINT,
-   SIGTERM, SIGHUP) seem to be installed too, and `content/app/content_main.cc` has `SetupSignalHandlers`, which resets
-   SIGSEGV and others to the default unless the switch `kDisableInProcessStackTraces` is given. Steps:
-   - a unit of the smoke check on Linux: start a child process before `CefRuntime.Initialize`, let it exit after,
-     and see that `Process` notices; a managed null dereference after the initialization still throws
-     `NullReferenceException`;
-   - save the dispositions of the signals .NET uses (`sigaction` for SIGCHLD, SIGINT, SIGTERM, SIGQUIT, SIGSEGV and
-     the others it catches) before `cef_initialize` and put them back after it, in `CefRuntime.Initialize`; check that
-     Chromium still reaps its own sub-processes (its handler is a no-op: it waits for them itself);
-   - until then an embedder watches its children through `/proc/<pid>/stat`.
+7. **Signal handlers of .NET on Linux**: done in the sources on 2026-11-29, not in a published package yet. The
+   `CefKit` package 0.1.0 on nuget.org does not have it: the next version of the package carries it (the runtime
+   packages do not change). Until an embedder has that version, it watches its children through `/proc/<pid>/stat`.
+   - Found by an embedder: after `cef_initialize` the .NET runtime no longer learns that a child process of the
+     application has exited: `Process.WaitForExit` never returns, `HasExited` stays false and the exited child stays a
+     zombie. Chromium's browser process installs its own empty SIGCHLD handler, without any condition
+     (`ChromeBrowserMainPartsPosix::PreEarlyInitialization` in `chrome/browser/chrome_browser_main_posix.cc`), over
+     the one of .NET; `CefSettings.DisableSignalHandlers` (true on Linux) does not prevent it.
+   - Measured (CEF 156.0.15, native Ubuntu 26.04, `sigaction` of signals 1–64 before `cef_initialize` and after it,
+     multi-threaded message loop, `DisableSignalHandlers` on): the dispositions of SIGHUP, SIGINT, SIGTERM and SIGCHLD
+     change, nothing else. SIGSEGV and the other fault signals stay with .NET: a managed null dereference throws
+     `NullReferenceException` with and without the fix.
+   - The fix: `CefRuntime.Initialize` saves the dispositions of all signals before `cef_initialize` and puts back the
+     ones that changed (`CefSettings.RestoreSignalHandlers`, true by default; `CefRuntime.RestoredSignals` names
+     them; `Native/SignalDispositions.cs`), then raises SIGCHLD once, for a child that exited in between. So SIGHUP,
+     SIGINT and SIGTERM are the application's again as well, not Chromium's shutdown signals.
+   - The smoke check on Linux (`SignalCheck`): a child process started before the initialization and one started at
+     the end of the run both exit and `Process` sees it; no child of the process is left a zombie, the crashed render
+     process included (Chromium waits for its sub-processes itself: the crash is reported as before, 1.08 s on that
+     machine, where apport holds a crashed process); the set of caught signals at the end is the one right after the
+     initialization (Chromium takes no signal later in the run); a null dereference throws. With `--keep-cef-signals`
+     (`RestoreSignalHandlers` off) the first three fail: neither exit is seen in 5 s, `sleep` and `true` stay zombies.
+   - Checked without the NativeAOT tools, with the published runtime: `dotnet build samples/CefKit.Smoke.Packages
+     -c Release -p:CefKitSource=true -p:RestoreSources=https://api.nuget.org/v3/index.json` (CefKit from the sources,
+     the runtime from its package). Not run: CI and Windows (the change is inside `OperatingSystem.IsLinux()`).
 
 Out of scope: builds with proprietary codecs (H.264, AAC, HEVC). CefKit ships standard CEF builds only; a build with
 codecs is a separate runtime package with the same layout, built and distributed by whoever licenses the codecs.
@@ -145,7 +153,9 @@ codecs is a separate runtime package with the same layout, built and distributed
 - Without PowerShell and the NativeAOT tools: the smoke check from the published packages,
   `dotnet build samples/CefKit.Smoke.Packages -c Release -p:RestoreSources=https://api.nuget.org/v3/index.json`
   (the versions of `VersionPrefix` and `cef-version.json` must be on nuget.org), then
-  `artifacts/bin/CefKit.Smoke.Packages/release/CefKit.Smoke`.
+  `artifacts/bin/CefKit.Smoke.Packages/release/CefKit.Smoke`. With `-p:CefKitSource=true` CefKit itself is built
+  from the sources and only the runtime comes from its package: a change in `src/CefKit` checked against a
+  published runtime.
 - First run: `pwsh eng/fetch-cef.ps1`, `pwsh eng/publish-helper.ps1`, `dotnet build CefKit.slnx`,
   `dotnet test tests/CefKit.Tests`, then the smoke check (`xvfb-run -a` without a display; `--keep-log` keeps the CEF
   log, whose path the check prints).

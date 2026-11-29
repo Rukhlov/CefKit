@@ -2,9 +2,12 @@
 // a render process crash and recovery, closing and shutdown. Exit code 0 when every check passed.
 // --windowed (Windows): the page in a child window of a test window instead, shown on the screen for the run
 // (see WindowedRun); --shared-texture does not apply to it.
+// On Linux also the signal handlers of the .NET runtime after the initialization (see SignalCheck);
+// --keep-cef-signals leaves the handlers Chromium installed, to see what breaks without CefKit putting them back.
 //
 //   CefKit.Smoke [--seconds 3] [--width 800 --height 600] [--shared-texture] [--disable-gpu] [--no-crash]
-//                [--self-subprocess] [--keep-log] [--windowed] [--url <url>] [--switch name[=value]]...
+//                [--self-subprocess] [--keep-log] [--windowed] [--keep-cef-signals] [--url <url>]
+//                [--switch name[=value]]...
 using System.Diagnostics;
 using CefKit;
 using CefKit.Smoke;
@@ -46,7 +49,11 @@ var settings = new CefSettings
     CachePath = string.Empty,
     LogFile = Path.Combine(root, "cef.log"),
     LogSeverity = CefLogSeverity.Warning,
+    RestoreSignalHandlers = !options.KeepCefSignals,
 };
+
+// A child process of the application that is running while CEF is initialized
+using var signals = OperatingSystem.IsLinux() ? SignalCheck.Start() : null;
 
 var clock = Stopwatch.StartNew();
 if (!CefRuntime.Initialize(settings, new SmokeApp(options)))
@@ -56,9 +63,17 @@ if (!CefRuntime.Initialize(settings, new SmokeApp(options)))
 }
 
 report.Step("initialize", clock);
+if (OperatingSystem.IsLinux())
+{
+    signals?.Initialized();
+}
 
 // CEF must be shut down from the thread that initialized it: the checks run asynchronously, this thread waits
 (options.Windowed ? WindowedRun.RunAsync(options, report, settings.LogFile) : SmokeRun.RunAsync(options, report)).GetAwaiter().GetResult();
+if (OperatingSystem.IsLinux())
+{
+    signals?.Finish(report);
+}
 
 clock.Restart();
 CefRuntime.Shutdown();

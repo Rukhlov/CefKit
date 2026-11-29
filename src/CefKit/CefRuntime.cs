@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using CefKit.Interop;
+using CefKit.Native;
 
 namespace CefKit;
 
@@ -14,6 +15,7 @@ public static unsafe partial class CefRuntime
     private static nint s_mainArgs;
     private static volatile bool s_initialized;
     private static volatile bool s_noZygote;
+    private static volatile IReadOnlyList<string> s_restoredSignals = [];
 
     /// <summary>
     /// A .NET method called by CEF threw. Exceptions must not cross into CEF, so CefKit catches them and reports
@@ -30,6 +32,13 @@ public static unsafe partial class CefRuntime
     /// CEF is initialized in this process and not shut down.
     /// </summary>
     public static bool IsInitialized => s_initialized;
+
+    /// <summary>
+    /// Linux: the signals whose dispositions the last <see cref="Initialize"/> put back after Chromium had replaced
+    /// them (<see cref="CefSettings.RestoreSignalHandlers"/>), e.g. SIGCHLD. Empty on Windows, before the initialization
+    /// and when nothing was replaced.
+    /// </summary>
+    public static IReadOnlyList<string> RestoredSignals => s_restoredSignals;
 
     /// <summary>
     /// Full version of the loaded libcef, e.g. 156.0.15+gcf671c0+chromium-156.0.8078.80.
@@ -150,6 +159,9 @@ public static unsafe partial class CefRuntime
             app ??= new CefApp();
         }
 
+        // Chromium's browser process replaces signal handlers of the .NET runtime (SIGCHLD and the shutdown signals):
+        // they are put back whether CEF started or not
+        var signals = OperatingSystem.IsLinux() && settings.RestoreSignalHandlers ? SignalDispositions.Capture() : null;
         var native = default(cef_settings_t);
         try
         {
@@ -162,6 +174,10 @@ public static unsafe partial class CefRuntime
         finally
         {
             CefSettings.Clear(&native);
+            if (OperatingSystem.IsLinux())
+            {
+                s_restoredSignals = signals?.Restore() ?? [];
+            }
         }
     }
 

@@ -87,7 +87,11 @@ Rules of the road:
     window, a child of the browser window, the foreground window, whatever `CefFocusHandler` answers. An embedder
     whose windows must not take the foreground gives it back, as the smoke check's `TestWindow` does.
 - **Linux.**
-  - `CefSettings.DisableSignalHandlers` is true by default: the .NET runtime has its own signal handlers.
+  - `CefSettings.DisableSignalHandlers` is true by default: the .NET runtime has its own signal handlers. Chromium's
+    browser process still replaces four of them during the initialization: SIGCHLD with an empty handler, after which
+    .NET would never learn that a child process of the application has exited (`Process.WaitForExit` would not
+    return), and SIGHUP, SIGINT and SIGTERM. `CefRuntime.Initialize` puts back the dispositions the process had
+    before (`CefSettings.RestoreSignalHandlers`, true by default; `CefRuntime.RestoredSignals` names them).
   - CEF starts sub-processes directly: CefKit adds `--no-zygote` to the browser process (also with
     `CommandLineArgsDisabled`), which needs `NoSandbox`. Chromium's zygote launches no children from
     `cefkit-helper` or a .NET executable yet and then aborts the process (`GPU process launch failed:

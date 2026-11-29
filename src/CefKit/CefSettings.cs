@@ -103,6 +103,16 @@ public sealed class CefSettings
     public bool DisableSignalHandlers { get; set; } = OperatingSystem.IsLinux();
 
     /// <summary>
+    /// Linux: after CEF is initialized, put back the signal dispositions the process had before. True by default.
+    /// <see cref="DisableSignalHandlers"/> does not cover everything: Chromium's browser process still replaces the
+    /// SIGCHLD handler with an empty one, and the .NET runtime then never learns that a child process of the application
+    /// has exited (<see cref="System.Diagnostics.Process"/> does not see the exit and the child stays a zombie); it also
+    /// takes SIGHUP, SIGINT and SIGTERM for a shutdown of its own. Chromium waits for its sub-processes itself and does
+    /// not need those handlers. <see cref="CefRuntime.RestoredSignals"/> names what was put back.
+    /// </summary>
+    public bool RestoreSignalHandlers { get; set; } = true;
+
+    /// <summary>
     /// Linux, for debugging only: start sub-processes through Chromium's zygote. The zygote launches no children yet,
     /// neither from cefkit-helper nor from a .NET executable, and Chromium then aborts the whole process ("GPU
     /// process isn't usable"). False by default: CefKit adds --no-zygote to the browser process command line (also

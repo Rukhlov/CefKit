@@ -8,7 +8,7 @@ namespace CefKit.Smoke;
 /// Command line of the smoke check.
 /// </summary>
 internal sealed record Options(int Seconds, int Width, int Height, bool SharedTexture, bool DisableGpu, bool NoCrash, bool SelfSubprocess, bool KeepLog,
-    bool Windowed, string Url, IReadOnlyList<string> Switches)
+    bool Windowed, bool KeepCefSignals, string Url, IReadOnlyList<string> Switches)
 {
     /// <summary>
     /// An animated page: every frame changes the canvas, so an off-screen browser paints continuously.
@@ -44,6 +44,7 @@ internal sealed record Options(int Seconds, int Width, int Height, bool SharedTe
             args.Contains("--self-subprocess"),
             args.Contains("--keep-log"),
             args.Contains("--windowed"),
+            args.Contains("--keep-cef-signals"),
             Value("--url") ?? AnimatedPageUrl,
             args.Select((arg, i) => (arg, i)).Where(a => a.arg == "--switch" && a.i + 1 < args.Length).Select(a => args[a.i + 1]).ToList());
     }

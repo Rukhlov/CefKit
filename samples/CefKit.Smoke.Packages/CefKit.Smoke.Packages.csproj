@@ -11,6 +11,10 @@
 
     Versions: CefKitPackageVersion (default: VersionPrefix, i.e. pack.ps1 without -VersionSuffix) and
     CefKitRuntimePackageVersion (default: from cef-version.json).
+
+    -p:CefKitSource=true: CefKit from the sources of this repository instead of its package, the runtime still from
+    its package. For a machine without the NativeAOT tools, where the runtime cannot be built: a change in src/CefKit
+    is checked against a published runtime (add -p:RestoreSources=https://api.nuget.org/v3/index.json).
   -->
 
   <Import Project="..\..\eng\CefVersion.props" />
@@ -35,7 +39,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="CefKit" Version="[$(CefKitPackageVersion)]" />
+    <PackageReference Include="CefKit" Version="[$(CefKitPackageVersion)]" Condition="'$(CefKitSource)' != 'true'" />
+    <ProjectReference Include="..\..\src\CefKit\CefKit.csproj" Condition="'$(CefKitSource)' == 'true'" />
     <PackageReference Include="CefKit.Runtime.$(CefKitRid)" Version="[$(CefKitRuntimePackageVersion)]" />
   </ItemGroup>
 
