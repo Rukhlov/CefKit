@@ -49,11 +49,12 @@ findings that the code does not show are recorded here as well.
   hand): the unit tests pass on Windows (the two signal tests are Linux only), the smoke check built from the 0.2.0
   packages passes on Windows and in WSL (Ubuntu 26.04), there with `SignalCheck`; the `CefKit.dll` nuget.org serves is
   the packed one byte for byte.
-- `CefKit` 0.3.0: input of off-screen browsers (the runtime packages stay 156.0.15.2), packed on Windows on 2026-12-02
-  (`pwsh eng/pack.ps1 -Package CefKit`), not on nuget.org yet: the unit tests pass on Windows (the two signal tests are
-  Linux only), the smoke check built from the 0.3.0 packages passes on Windows (off-screen with every input check,
-  `--shared-texture`, `--windowed`) and in WSL (Ubuntu 26.04), there with `SignalCheck`. Asked for by an embedder
-  (Polywall's web plugins on Linux and Windows: an operator's mouse and keys in their pages):
+- `CefKit` 0.3.0: input of off-screen browsers (the runtime packages stay 156.0.15.2), packed on Windows from commit
+  3301b02 (`pwsh eng/pack.ps1 -Package CefKit`), on nuget.org since 2026-12-02 (uploaded by hand): the unit tests pass
+  on Windows (the two signal tests are Linux only), the smoke check built from the 0.3.0 packages passes on Windows
+  (off-screen with every input check, `--shared-texture`, `--windowed`) and in WSL (Ubuntu 26.04), there with
+  `SignalCheck`; the `CefKit.dll` nuget.org serves is the packed one byte for byte. Asked for by an embedder (Polywall's
+  web plugins on Linux and Windows: an operator's mouse and keys in their pages):
   - `CefBrowserHost`: `SendMouseMoveEvent`, `SendMouseClickEvent`, `SendMouseWheelEvent`, `SendCaptureLostEvent`,
     `SendKeyEvent`, `ImeCommitText` (the replacement range and cursor position of the C API are for macOS only:
     `CefRange::InvalidRange()` and 0 go to CEF); `CefMouseEvent`, `CefKeyEvent`, `CefEventFlags`,
