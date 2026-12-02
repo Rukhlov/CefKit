@@ -19,6 +19,8 @@ internal static class SmokeRun
             RequestHandler = page.Requests,
             JsDialogHandler = new SilentDialogs(),
             FocusHandler = new NoFocus(),
+            ContextMenuHandler = page.Input.Menus,
+            DialogHandler = page.Input.Dialogs,
         };
 
         CefBrowser? browser = null;
@@ -86,6 +88,11 @@ internal static class SmokeRun
                 page.ResetFrames();
                 await Task.Delay(TimeSpan.FromSeconds(1));
                 report.Check($"reloaded in {reloadMs} ms, frames in 1 s after reload: {page.Frames}", page.Frames > 0);
+            }
+
+            if (!options.NoInput)
+            {
+                await InputRun.RunAsync(browser, client, page, devTools, report);
             }
 
             report.Info(Processes.Describe(options.SelfSubprocess ? Environment.ProcessPath! : "cefkit-helper"));

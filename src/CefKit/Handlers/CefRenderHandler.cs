@@ -19,6 +19,34 @@ public abstract class CefRenderHandler : CefHandler<cef_render_handler_t>
     protected virtual bool GetScreenInfo(CefBrowser browser, ref CefScreenInfo screenInfo) => false;
 
     /// <summary>
+    /// Translates a point of the view (DIP) to the screen: device pixels on Windows and Linux. Return false to let CEF
+    /// take the view point as the screen point. CEF asks it for every mouse and wheel event sent to the browser, and its
+    /// documentation says that scrolling inside popup widgets needs it.
+    /// </summary>
+    protected virtual bool GetScreenPoint(CefBrowser browser, int viewX, int viewY, out int screenX, out int screenY)
+    {
+        screenX = viewX;
+        screenY = viewY;
+        return false;
+    }
+
+    /// <summary>
+    /// The popup widget of the page (the list of a select element) is shown or hidden. Its frames come to
+    /// <see cref="OnPaint"/> and <see cref="OnAcceleratedPaint"/> as <see cref="CefPaintElementType.Popup"/>, its place
+    /// to <see cref="OnPopupSize"/>: drawing it over the view is the embedder's work.
+    /// </summary>
+    protected virtual void OnPopupShow(CefBrowser browser, bool show)
+    {
+    }
+
+    /// <summary>
+    /// The popup widget moved or changed its size: its rectangle in view coordinates.
+    /// </summary>
+    protected virtual void OnPopupSize(CefBrowser browser, CefRect rect)
+    {
+    }
+
+    /// <summary>
     /// A frame in CPU memory: BGRA, width × height pixels with an upper-left origin; valid during the call only.
     /// </summary>
     protected virtual void OnPaint(CefBrowser browser, CefPaintElementType type, ReadOnlySpan<CefRect> dirtyRects, nint buffer, int width, int height)
@@ -38,8 +66,67 @@ public abstract class CefRenderHandler : CefHandler<cef_render_handler_t>
     {
         native->get_view_rect = &ViewRect;
         native->get_screen_info = &ScreenInfo;
+        native->get_screen_point = &ScreenPoint;
+        native->on_popup_show = &PopupShow;
+        native->on_popup_size = &PopupSize;
         native->on_paint = &Paint;
         native->on_accelerated_paint = &AcceleratedPaint;
+    }
+
+    [UnmanagedCallersOnly]
+    private static unsafe int ScreenPoint(cef_render_handler_t* self, cef_browser_t* browser, int viewX, int viewY, int* screenX, int* screenY)
+    {
+        try
+        {
+            using var b = CefBrowser.From(browser);
+            if (b is null || !FromNative<CefRenderHandler>(self).GetScreenPoint(b, viewX, viewY, out var x, out var y))
+            {
+                return 0;
+            }
+
+            *screenX = x;
+            *screenY = y;
+            return 1;
+        }
+        catch (Exception ex)
+        {
+            CefRuntime.ReportCallbackException(ex);
+            return 0;
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static unsafe void PopupShow(cef_render_handler_t* self, cef_browser_t* browser, int show)
+    {
+        try
+        {
+            using var b = CefBrowser.From(browser);
+            if (b is not null)
+            {
+                FromNative<CefRenderHandler>(self).OnPopupShow(b, show != 0);
+            }
+        }
+        catch (Exception ex)
+        {
+            CefRuntime.ReportCallbackException(ex);
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static unsafe void PopupSize(cef_render_handler_t* self, cef_browser_t* browser, cef_rect_t* rect)
+    {
+        try
+        {
+            using var b = CefBrowser.From(browser);
+            if (b is not null && rect != null)
+            {
+                FromNative<CefRenderHandler>(self).OnPopupSize(b, CefRect.FromNative(*rect));
+            }
+        }
+        catch (Exception ex)
+        {
+            CefRuntime.ReportCallbackException(ex);
+        }
     }
 
     [UnmanagedCallersOnly]

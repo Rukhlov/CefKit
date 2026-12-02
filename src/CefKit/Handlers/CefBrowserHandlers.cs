@@ -251,11 +251,36 @@ public class CefDisplayHandler : CefHandler<cef_display_handler_t>
     /// </summary>
     protected virtual bool OnConsoleMessage(CefBrowser browser, CefLogSeverity level, string message, string source, int line) => false;
 
+    /// <summary>
+    /// The cursor over the page changed: its type and, for <see cref="CefCursorType.Custom"/>, its image. cursorHandle is
+    /// the platform cursor (HCURSOR on Windows), valid during the call. Return true when handled, false for CEF's default
+    /// handling.
+    /// </summary>
+    protected virtual bool OnCursorChange(CefBrowser browser, nint cursorHandle, CefCursorType type, in CefCursorInfo customCursorInfo) => false;
+
     private protected override unsafe void Fill(cef_display_handler_t* native)
     {
         native->on_address_change = &AddressChange;
         native->on_title_change = &TitleChange;
         native->on_console_message = &ConsoleMessage;
+        native->on_cursor_change = &CursorChange;
+    }
+
+    [UnmanagedCallersOnly]
+    private static unsafe int CursorChange(cef_display_handler_t* self, cef_browser_t* browser, nint cursorHandle, cef_cursor_type_t type,
+        cef_cursor_info_t* customCursorInfo)
+    {
+        try
+        {
+            using var b = CefBrowser.From(browser);
+            var info = new CefCursorInfo(customCursorInfo);
+            return b is not null && FromNative<CefDisplayHandler>(self).OnCursorChange(b, cursorHandle, (CefCursorType)type, in info) ? 1 : 0;
+        }
+        catch (Exception ex)
+        {
+            CefRuntime.ReportCallbackException(ex);
+            return 0;
+        }
     }
 
     [UnmanagedCallersOnly]

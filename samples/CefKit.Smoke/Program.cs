@@ -1,11 +1,12 @@
 // End-to-end check of CefKit with a real CEF: an off-screen page with animation, frames, DevTools evaluation,
-// a render process crash and recovery, closing and shutdown. Exit code 0 when every check passed.
+// a render process crash and recovery, input on a page of its own (see InputRun), closing and shutdown. Exit code 0
+// when every check passed.
 // --windowed (Windows): the page in a child window of a test window instead, shown on the screen for the run
-// (see WindowedRun); --shared-texture does not apply to it.
+// (see WindowedRun); --shared-texture does not apply to it, nor the input checks.
 // On Linux also the signal handlers of the .NET runtime after the initialization (see SignalCheck);
 // --keep-cef-signals leaves the handlers Chromium installed, to see what breaks without CefKit putting them back.
 //
-//   CefKit.Smoke [--seconds 3] [--width 800 --height 600] [--shared-texture] [--disable-gpu] [--no-crash]
+//   CefKit.Smoke [--seconds 3] [--width 800 --height 600] [--shared-texture] [--disable-gpu] [--no-crash] [--no-input]
 //                [--self-subprocess] [--keep-log] [--windowed] [--keep-cef-signals] [--url <url>]
 //                [--switch name[=value]]...
 using System.Diagnostics;

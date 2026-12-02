@@ -6,8 +6,9 @@ Windows and Linux x64.
 - **Generated interop.** `CefKit.Interop` is generated with ClangSharp from the CEF C API headers: every struct,
   enum and function, with function pointers instead of delegates. The CEF API version is pinned.
 - **Thin managed layer.** Browsers in child windows or off-screen (CPU frames, D3D11 shared textures on Windows,
-  dma-buf planes on Linux), the common handlers, request contexts, CEF threads, and JavaScript evaluation through
-  the DevTools protocol, with no code in the render process.
+  dma-buf planes on Linux), mouse, keyboard and text input, the common handlers (popup widgets, cursors, context
+  menus and file dialogs among them), request contexts, CEF threads, and JavaScript evaluation through the DevTools
+  protocol, with no code in the render process.
 - **Native sub-process.** CEF sub-processes run `cefkit-helper`, a NativeAOT executable: no .NET runtime start-up in
   every renderer, GPU and utility process.
 - **No C++/CLI, no wrapper DLL.** Plain P/Invoke into libcef; the library is AOT-compatible.

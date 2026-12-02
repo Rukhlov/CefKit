@@ -172,6 +172,80 @@ public sealed unsafe class CefBrowserHost : CefObject
     }
 
     /// <summary>
+    /// Sends a key event to the page. Any thread: CEF posts input events to the UI thread.
+    /// </summary>
+    public void SendKeyEvent(in CefKeyEvent keyEvent)
+    {
+        var self = Self;
+        var native = keyEvent.ToNative();
+        self->send_key_event(self, &native);
+    }
+
+    /// <summary>
+    /// Sends a press (mouseUp false) or a release of a mouse button at the point of the event. clickCount is 1; a double
+    /// click is a second press and release with 2.
+    /// </summary>
+    public void SendMouseClickEvent(in CefMouseEvent mouseEvent, CefMouseButtonType button, bool mouseUp, int clickCount = 1)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(clickCount, 1);
+        var self = Self;
+        var native = mouseEvent.ToNative();
+        self->send_mouse_click_event(self, &native, (cef_mouse_button_type_t)button, mouseUp ? 1 : 0, clickCount);
+    }
+
+    /// <summary>
+    /// Sends a move of the mouse to the point of the event; mouseLeave: the mouse left the view. The flags of the buttons
+    /// held say which buttons are down during the move (MouseEvent.buttons in the page).
+    /// </summary>
+    public void SendMouseMoveEvent(in CefMouseEvent mouseEvent, bool mouseLeave = false)
+    {
+        var self = Self;
+        var native = mouseEvent.ToNative();
+        self->send_mouse_move_event(self, &native, mouseLeave ? 1 : 0);
+    }
+
+    /// <summary>
+    /// Sends a turn of the mouse wheel at the point of the event: deltaY greater than 0 scrolls up, deltaX greater than 0
+    /// left; zeros do nothing. Units: on Windows WHEEL_DELTA (120) per notch, which CEF scales by the system's lines and
+    /// characters per notch; on Linux pixels as given, Chromium counts 120 as a notch. Off-screen browsers scroll inside
+    /// popup widgets with <see cref="CefRenderHandler"/> GetScreenPoint implemented.
+    /// </summary>
+    public void SendMouseWheelEvent(in CefMouseEvent mouseEvent, int deltaX, int deltaY)
+    {
+        var self = Self;
+        var native = mouseEvent.ToNative();
+        self->send_mouse_wheel_event(self, &native, deltaX, deltaY);
+    }
+
+    /// <summary>
+    /// Tells the browser that the mouse capture was lost. CEF 156 does nothing with it: no platform implements it
+    /// (CefBrowserPlatformDelegate::SendCaptureLostEvent is NOTIMPLEMENTED); a drag ends with a button release.
+    /// </summary>
+    public void SendCaptureLostEvent()
+    {
+        var self = Self;
+        self->send_capture_lost_event(self);
+    }
+
+    /// <summary>
+    /// Off-screen: inserts the text into the focused element of the page as an input method commits it, whatever the
+    /// keyboard layout. Ignored by windowed browsers.
+    /// </summary>
+    public void ImeCommitText(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var self = Self;
+
+        // The replacement range and the cursor position are for macOS only (cef_browser.h): CefRange::InvalidRange() and 0
+        var range = new cef_range_t { from = uint.MaxValue, to = uint.MaxValue };
+        fixed (char* chars = text)
+        {
+            var value = CefStrings.View(chars, text);
+            self->ime_commit_text(self, &value, &range, 0);
+        }
+    }
+
+    /// <summary>
     /// Mutes or unmutes the audio of the browser.
     /// </summary>
     public void SetAudioMuted(bool muted)

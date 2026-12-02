@@ -7,8 +7,9 @@ Windows and Linux x64.
   from the CEF C API headers: every struct, enum and function, with function pointers instead of delegates.
   The CEF API version is pinned, so libcef patch updates need no regeneration.
 - **Thin managed layer.** Browsers in child windows or off-screen (CPU frames, D3D11 shared textures on Windows,
-  dma-buf planes on Linux), the common handlers, request contexts, CEF threads, and JavaScript evaluation through
-  the DevTools protocol, with no code in the render process.
+  dma-buf planes on Linux), mouse, keyboard and text input, the common handlers (popup widgets, cursors, context
+  menus and file dialogs among them), request contexts, CEF threads, and JavaScript evaluation through the DevTools
+  protocol, with no code in the render process.
 - **Native sub-process.** CEF sub-processes run `cefkit-helper`, a NativeAOT executable: no .NET runtime start-up in
   every renderer, GPU and utility process, and a crashed renderer is reported in milliseconds.
 - **No C++/CLI, no wrapper DLL.** Plain P/Invoke into libcef; the library is AOT-compatible.
@@ -74,6 +75,19 @@ Rules of the road:
 - **Command line.** Chromium switches go in `CefApp.OnBeforeCommandLineProcessing`. The browser process command
   line has CEF's switches there already, among them `--disable-features` with the features CEF turns off:
   `AppendSwitch` replaces a value (the last one counts), `AppendToListSwitch` adds to such a list.
+- **Input of off-screen browsers.** The host takes it from any thread (`SendMouseMoveEvent`, `SendMouseClickEvent`,
+  `SendMouseWheelEvent`, `SendKeyEvent`, `ImeCommitText`); points are relative to the view, in DIP. Seen with
+  CEF 156 on Linux (the smoke check):
+  - A click reaches the page without the browser having the focus, text does not: keys and text need
+    `SetFocus(true)`, which `CefFocusHandler.OnSetFocus` must not refuse.
+  - A move with a button held is a drag only with the button's flag in `Modifiers`
+    (`CefEventFlags.LeftMouseButton`...): without it the page sees a plain move (`MouseEvent.buttons` 0).
+  - A key that types: `RawKeyDown`, `Char` and `KeyUp`; `ImeCommitText` inserts text without key events.
+  - A wheel delta of 120 scrolls 120 pixels on Linux; on Windows it is one notch, scaled by the system settings.
+  - Popup widgets (the list of a select element): their frames come as `CefPaintElementType.Popup`, their place to
+    `CefRenderHandler.OnPopupSize`; the embedder draws them over the view. Input inside their rectangle goes to them.
+  - Without a parent window CEF cannot show its context menu (it logs an error and cancels the menu): a
+    `CefContextMenuHandler` clears the model. File dialogs: a `CefDialogHandler` answers them.
 - **Windows.**
   - An executable that runs CEF declares Windows 10 compatibility and per-monitor (v2) DPI awareness in its
     manifest, as `cefkit-helper` does (`src/CefKit.Helper/app.manifest`). A sub-process executable without them
@@ -115,13 +129,15 @@ check a display: `xvfb-run -a` or `--switch ozone-platform=headless`.
 pwsh eng/fetch-cef.ps1                 # CEF of cef-version.json for this OS -> artifacts/cef (SHA1-checked)
 pwsh eng/publish-helper.ps1            # cefkit-helper for this OS -> artifacts/helper/<rid>
 dotnet build CefKit.slnx
-dotnet test tests/CefKit.Tests         # struct layout of the interop, reference counting, list switches
+dotnet test tests/CefKit.Tests         # interop layout, reference counting, list switches, input and handler calls
 artifacts/bin/CefKit.Smoke/debug/CefKit.Smoke     # end-to-end check with a real CEF
 ```
 
 The smoke check opens an animated page off-screen, counts frames, evaluates JavaScript through DevTools, crashes
-the render process and reloads, then closes and shuts down; `--shared-texture` (frames must be GPU textures),
-`--disable-gpu`, `--self-subprocess`, `--seconds N` and `--switch name[=value]` vary it. `--windowed` (Windows)
+the render process and reloads, sends input to a page of its own (focus, cursors, a click, text, a key, a double
+click, a drag, the context menu, the list of a select element, a file dialog, the wheel), then closes and shuts
+down; `--shared-texture` (frames must be GPU textures), `--disable-gpu`, `--self-subprocess`, `--no-crash`,
+`--no-input`, `--seconds N` and `--switch name[=value]` vary it. `--windowed` (Windows)
 shows the page in a child window of a test window on the screen instead: window styles and bounds, frames and
 pixels, a new size, a crash and a kill of the render process, closing through `DoClose`, and that CEF neither
 activates the parent nor keeps the foreground, nor loses its GPU process.

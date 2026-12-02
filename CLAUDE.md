@@ -29,13 +29,14 @@ State and the work that is left: `ROADMAP.md`. Keep it current when a step is do
 - `src/CefKit.Runtime/` — project of the runtime packages (not in `CefKit.slnx`, packed by `eng/pack.ps1`) and
   `build/CefKit.Runtime.<rid>.targets`: `runtime/**` of the package next to the output and publish directory for
   that RID, or for a RID-less build on that OS; opt-out `CefKitCopyRuntime=false`; chmod of the helper on Linux.
-- `samples/CefKit.Smoke` — end-to-end check with a real CEF: off-screen (`SmokeRun`), or on Windows in a child
-  window of a test window (`--windowed`: `WindowedRun`, `TestWindow`, which also hands back a foreground Chromium
-  takes); on Linux also the signal handlers of .NET after the initialization (`SignalCheck`);
+- `samples/CefKit.Smoke` — end-to-end check with a real CEF: off-screen (`SmokeRun`, with input on a page of its own:
+  `InputRun`), or on Windows in a child window of a test window (`--windowed`: `WindowedRun`, `TestWindow`, which
+  also hands back a foreground Chromium takes); on Linux also the signal handlers of .NET after the initialization
+  (`SignalCheck`);
   `samples/CefKit.Smoke.Packages` — the same sources built from `nupkgs/` (own packages folder
   `artifacts/package-smoke/packages`, emptied of CefKit by `pack.ps1`; `-p:CefKitSource=true` — CefKit from the
   sources, the runtime from its package).
-  `tests/CefKit.Tests` — runs without libcef.
+  `tests/CefKit.Tests` — runs without libcef: CEF's side of a call is a fake object (`FakeCefObject`).
 
 ## Build and check
 

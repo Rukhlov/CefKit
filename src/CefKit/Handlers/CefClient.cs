@@ -44,6 +44,16 @@ public class CefClient : CefHandler<cef_client_t>
     /// </summary>
     public CefFocusHandler? FocusHandler { get; set; }
 
+    /// <summary>
+    /// Context menus.
+    /// </summary>
+    public CefContextMenuHandler? ContextMenuHandler { get; set; }
+
+    /// <summary>
+    /// File dialogs.
+    /// </summary>
+    public CefDialogHandler? DialogHandler { get; set; }
+
     private protected override unsafe void Fill(cef_client_t* native)
     {
         native->get_life_span_handler = &GetLifeSpanHandler;
@@ -53,6 +63,8 @@ public class CefClient : CefHandler<cef_client_t>
         native->get_request_handler = &GetRequestHandler;
         native->get_jsdialog_handler = &GetJsDialogHandler;
         native->get_focus_handler = &GetFocusHandler;
+        native->get_context_menu_handler = &GetContextMenuHandler;
+        native->get_dialog_handler = &GetDialogHandler;
     }
 
     /// <summary>
@@ -99,4 +111,12 @@ public class CefClient : CefHandler<cef_client_t>
     [UnmanagedCallersOnly]
     private static unsafe cef_focus_handler_t* GetFocusHandler(cef_client_t* self) =>
         (cef_focus_handler_t*)Get(self, static c => c.FocusHandler);
+
+    [UnmanagedCallersOnly]
+    private static unsafe cef_context_menu_handler_t* GetContextMenuHandler(cef_client_t* self) =>
+        (cef_context_menu_handler_t*)Get(self, static c => c.ContextMenuHandler);
+
+    [UnmanagedCallersOnly]
+    private static unsafe cef_dialog_handler_t* GetDialogHandler(cef_client_t* self) =>
+        (cef_dialog_handler_t*)Get(self, static c => c.DialogHandler);
 }

@@ -7,8 +7,8 @@ namespace CefKit.Smoke;
 /// <summary>
 /// Command line of the smoke check.
 /// </summary>
-internal sealed record Options(int Seconds, int Width, int Height, bool SharedTexture, bool DisableGpu, bool NoCrash, bool SelfSubprocess, bool KeepLog,
-    bool Windowed, bool KeepCefSignals, string Url, IReadOnlyList<string> Switches)
+internal sealed record Options(int Seconds, int Width, int Height, bool SharedTexture, bool DisableGpu, bool NoCrash, bool NoInput, bool SelfSubprocess,
+    bool KeepLog, bool Windowed, bool KeepCefSignals, string Url, IReadOnlyList<string> Switches)
 {
     /// <summary>
     /// An animated page: every frame changes the canvas, so an off-screen browser paints continuously.
@@ -41,6 +41,7 @@ internal sealed record Options(int Seconds, int Width, int Height, bool SharedTe
             args.Contains("--shared-texture"),
             args.Contains("--disable-gpu"),
             args.Contains("--no-crash"),
+            args.Contains("--no-input"),
             args.Contains("--self-subprocess"),
             args.Contains("--keep-log"),
             args.Contains("--windowed"),
@@ -116,10 +117,15 @@ internal sealed class SmokePage
         _windowed = windowed;
         LifeSpan = new LifeSpanHandler(this);
         Load = new LoadHandler(this);
-        Display = new DisplayHandler();
+        Display = new DisplayHandler(this);
         Render = new RenderHandler(this);
         Requests = new RequestHandler(this);
     }
+
+    /// <summary>
+    /// What the handlers saw of input (titles, cursors, the popup widget, menus, file dialogs).
+    /// </summary>
+    public InputEvents Input { get; } = new();
 
     public TaskCompletionSource<CefBrowser> Created { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -232,15 +238,26 @@ internal sealed class SmokePage
         }
     }
 
-    private sealed class DisplayHandler : CefDisplayHandler
+    private sealed class DisplayHandler(SmokePage page) : CefDisplayHandler
     {
+        protected override void OnTitleChange(CefBrowser browser, string title) => page.Input.OnTitle(title);
+
         protected override bool OnConsoleMessage(CefBrowser browser, CefLogSeverity level, string message, string source, int line)
         {
             Console.WriteLine($"  console {level}: {message}");
             return true;
         }
+
+        protected override bool OnCursorChange(CefBrowser browser, nint cursorHandle, CefCursorType type, in CefCursorInfo customCursorInfo)
+        {
+            page.Input.OnCursor(type);
+            return false;
+        }
     }
 
+    /// <summary>
+    /// The view is the screen: a point of the view is the same point of the screen.
+    /// </summary>
     private sealed class RenderHandler(SmokePage page) : CefRenderHandler
     {
         protected override CefRect GetViewRect(CefBrowser browser) => new(0, 0, page._width, page._height);
@@ -251,9 +268,25 @@ internal sealed class SmokePage
             return true;
         }
 
+        protected override bool GetScreenPoint(CefBrowser browser, int viewX, int viewY, out int screenX, out int screenY)
+        {
+            page.Input.OnScreenPoint();
+            screenX = viewX;
+            screenY = viewY;
+            return true;
+        }
+
+        protected override void OnPopupShow(CefBrowser browser, bool show) => page.Input.OnPopupShow(show);
+
+        protected override void OnPopupSize(CefBrowser browser, CefRect rect) => page.Input.OnPopupSize(rect);
+
         protected override void OnPaint(CefBrowser browser, CefPaintElementType type, ReadOnlySpan<CefRect> dirtyRects, nint buffer, int width, int height)
         {
-            if (type == CefPaintElementType.View)
+            if (type == CefPaintElementType.Popup)
+            {
+                page.Input.OnPopupFrame(gpu: false);
+            }
+            else if (type == CefPaintElementType.View)
             {
                 Interlocked.Increment(ref page._cpuFrames);
                 page.PaintKind = "CPU buffer";
@@ -263,7 +296,11 @@ internal sealed class SmokePage
 
         protected override void OnAcceleratedPaint(CefBrowser browser, CefPaintElementType type, ReadOnlySpan<CefRect> dirtyRects, in CefAcceleratedPaintInfo info)
         {
-            if (type == CefPaintElementType.View)
+            if (type == CefPaintElementType.Popup)
+            {
+                page.Input.OnPopupFrame(gpu: true);
+            }
+            else if (type == CefPaintElementType.View)
             {
                 Interlocked.Increment(ref page._gpuFrames);
                 var (width, height) = info.CodedSize;

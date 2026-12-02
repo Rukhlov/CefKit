@@ -61,4 +61,45 @@ internal static unsafe class CefStrings
     /// </summary>
     public static cef_string_utf16_t View(char* chars, string? value) =>
         new() { str = chars, length = (nuint)(value?.Length ?? 0) };
+
+    /// <summary>
+    /// Reads a string list that CEF passed in; a null list reads as empty.
+    /// </summary>
+    public static string[] ReadList(cef_string_list_t* list)
+    {
+        if (list == null)
+        {
+            return [];
+        }
+
+        var values = new string[checked((int)Methods.cef_string_list_size(list))];
+        var value = default(cef_string_utf16_t);
+        for (var i = 0; i < values.Length; i++)
+        {
+            // The value is a copy: freed after each read
+            values[i] = Methods.cef_string_list_value(list, (nuint)i, &value) != 0 ? Read(&value) ?? string.Empty : string.Empty;
+            Clear(&value);
+        }
+
+        return values;
+    }
+
+    /// <summary>
+    /// A new string list with copies of the values for a cef_string_list_t argument; free it with
+    /// cef_string_list_free.
+    /// </summary>
+    public static cef_string_list_t* AllocList(IEnumerable<string> values)
+    {
+        var list = Methods.cef_string_list_alloc();
+        foreach (var value in values)
+        {
+            fixed (char* chars = value)
+            {
+                var item = View(chars, value);
+                Methods.cef_string_list_append(list, &item);
+            }
+        }
+
+        return list;
+    }
 }

@@ -1,12 +1,12 @@
 # Roadmap
 
-State on 2026-11-22 and the work that is left, written so that it can go on from another machine. Decisions and
+State on 2026-12-02 and the work that is left, written so that it can go on from another machine. Decisions and
 findings that the code does not show are recorded here as well.
 
 ## State
 
 - Generated interop for CEF 156.0.15 (CEF API version 15600), the managed layer, the NativeAOT `cefkit-helper`,
-  524 unit tests.
+  537 unit tests on Linux.
 - The smoke check (`samples/CefKit.Smoke`), off-screen:
   - Windows (development machine and CI): 60 fps with CPU frames and with D3D11 shared textures, JavaScript through
     DevTools, a crashed renderer reported in 5–36 ms, reload in about 20 ms. With the .NET executable as the
@@ -49,6 +49,34 @@ findings that the code does not show are recorded here as well.
   hand): the unit tests pass on Windows (the two signal tests are Linux only), the smoke check built from the 0.2.0
   packages passes on Windows and in WSL (Ubuntu 26.04), there with `SignalCheck`; the `CefKit.dll` nuget.org serves is
   the packed one byte for byte.
+- Input of off-screen browsers (2026-12-02, for the next `CefKit` version; not packed yet, `VersionPrefix` is still
+  0.2.0), asked for by an embedder (Polywall's web plugin for Linux: an operator's mouse and keys in its pages):
+  - `CefBrowserHost`: `SendMouseMoveEvent`, `SendMouseClickEvent`, `SendMouseWheelEvent`, `SendCaptureLostEvent`,
+    `SendKeyEvent`, `ImeCommitText` (the replacement range and cursor position of the C API are for macOS only:
+    `CefRange::InvalidRange()` and 0 go to CEF); `CefMouseEvent`, `CefKeyEvent`, `CefEventFlags`,
+    `CefMouseButtonType`, `CefKeyEventType`.
+  - Handlers: `CefRenderHandler.GetScreenPoint`, `OnPopupShow`, `OnPopupSize`; `CefDisplayHandler.OnCursorChange`
+    (`CefCursorType`, `CefCursorInfo`); `CefContextMenuHandler` (`OnBeforeContextMenu` with `CefContextMenuParams`
+    and `CefMenuModel`) and `CefDialogHandler` (`OnFileDialog` with `CefFileDialogCallback`) on `CefClient`.
+  - Facts from the CEF 156 sources (branch 8078): the host posts input to the UI thread when called elsewhere
+    (`browser_host_base.cc`, `alloy_browser_host_impl.cc`); `KeyboardEvent.code` comes from the native key code, the
+    XKB key code on Linux and the scan code on Windows (`browser_platform_delegate_native_linux.cc`, `_win.cc`;
+    `ui/events/keycodes/dom/keycode_converter.cc` of Chromium 156.0.8078.80); a `Char` event takes its character from
+    `character` on Linux and from `windows_key_code` on Windows; CEF asks `GetScreenPoint` for every mouse event
+    (`browser_platform_delegate_native_aura.cc`); `SendCaptureLostEvent` does nothing, no platform delegate
+    implements it (`CefBrowserPlatformDelegate::SendCaptureLostEvent` is `NOTIMPLEMENTED()` in
+    `browser_platform_delegate.cc`); an empty context menu model shows no menu, without a handler an
+    off-screen browser without a parent window logs "Window handle is required for default OSR context menu" and
+    cancels it (`menu_manager.cc`, `menu_runner_views_aura.cc`).
+  - Unit tests (537 on Linux): the arguments as CEF gets them, through fake CEF objects (`FakeCefObject`), and the
+    handlers called through their structs. The smoke check sends input to a page of its own (`InputRun`); on the
+    native Ubuntu 26.04 machine, built with `-p:CefKitSource=true` against the 156.0.15.2 runtime, Ozone headless,
+    with the GPU (`--use-angle=gl-egl`) and with `--disable-gpu`, every check passed: focus, cursors (Hand over a
+    link, IBeam over a text field), click, text, a key with `KeyboardEvent.code`, double click, drag, context menu
+    (7 default items for a text field, cleared), the list of a select element (its frames, a choice by a click in it),
+    a file dialog canceled (the page gets `cancel`), the wheel. Found by it (README, "Input of off-screen browsers"):
+    without the focus of the browser a click reaches the page and text does not; a move with a button held is a drag
+    only with the button's flag; a wheel delta of 120 scrolls 120 pixels on Linux. Not run yet: Windows and CI.
 
 ## Next
 
@@ -116,7 +144,10 @@ findings that the code does not show are recorded here as well.
    token even to read public NuGet packages.
 5. **CEF updates.** Patch releases of 156 need no regeneration (156.0.30 with Chromium 156.0.8078.96 is already on
    the CDN). For long support the next branch is the LTS 160 when it is out (an LTS lives about nine months; 150 is
-   supported until April 2027): new `apiVersion`, regeneration, `runtimeRevision` back to 1.
+   supported until April 2027): new `apiVersion`, regeneration, `runtimeRevision` back to 1. The mouse functions of
+   the host are deprecated in CEF master: "Use SendMouseEvent with CefMouseInputEvent instead", `SendWheelEvent`
+   with `CefWheelInputEvent` for the wheel, both `CEF_API_ADDED(15800)` (`include/cef_browser.h` of master, read on
+   2026-12-02): `CefBrowserHost` moves to them with the new API version.
 6. **Windowed browsers on Linux** (an X11 parent), if an embedder needs them: the windowed smoke check is Windows
    only. Windows: the windowed step of CI is new with the change that added it; see that its run passes (an
    interactive desktop is assumed; the pixel check reports itself skipped where the screen cannot be read).
