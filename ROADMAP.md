@@ -82,6 +82,10 @@ findings that the code does not show are recorded here as well.
     without the focus of the browser a click reaches the page and text does not; a move with a button held is a drag
     only with the button's flag; a wheel delta of 120 scrolls 120 pixels on Linux. On Windows (the 0.3.0 packages,
     2026-12-02) every check passes too, and the same delta scrolls 100 pixels there. CI: not checked.
+- `main` after 0.3.0, not released yet: the JavaScript channel (item 9, commit d985de3) and the fix of
+  `OnBeforePopup`, which kept a reference to the client for every popup (a browser that refused popups never let its
+  client go). CI runs on pushes to every branch since commit ecc6fff and checks the channel (`--channel`) on both
+  systems; it passed for ecc6fff on the branch and on `main`. Next release: item 9 with items 8 and 10 (see there).
 
 ## Next
 
@@ -216,7 +220,7 @@ findings that the code does not show are recorded here as well.
 9. **A JavaScript channel without DevTools**: a function for pages, process messages and script results, so that an
    embedder needs neither DevTools nor code of its own in the render process. Asked for by an embedder on 2026-12-12
    (its web pages check for hangs, wait for a paint, evaluate scripts and run a script before the page's own, all
-   through DevTools now). Implemented on 2026-12-13 on the branch `js-channel-prototype` with the decided API (see
+   through DevTools now). Implemented on 2026-12-13 with the decided API, in `main` since commit d985de3 (see
    Implementation below); left: the log through `cef_log`, a popup with the channel, and the release with items 8
    and 10. The design below was checked on 2026-12-12 against the sources of CEF branch 8078, of CefSharp's master
    and of CEF's `CefMessageRouter`.
@@ -290,7 +294,7 @@ findings that the code does not show are recorded here as well.
        order); calls from any thread.
      - Finalizers release nothing in sub-processes (`CefRuntime.IsInitialized` is false there): the render process
        side disposes every wrapper itself.
-   - Prototype, done on 2026-12-13 (branch `js-channel-prototype`): internal wrappers in `src/CefKit/Channel/` (V8
+   - Prototype, done on 2026-12-13 (commit dfcd3bf): internal wrappers in `src/CefKit/Channel/` (V8
      context, value and handler, process message, list and dictionary values); `CefApp` gives CEF the render process
      side (`RenderProcessSide`), also from `ExecuteProcess` without an application object; `extra_info` through an
      internal `CreateBrowser`; the browser side as an internal `CefClient.ChannelMessage`. A browser whose
