@@ -216,8 +216,9 @@ findings that the code does not show are recorded here as well.
 9. **A JavaScript channel without DevTools**: a function for pages, process messages and script results, so that an
    embedder needs neither DevTools nor code of its own in the render process. Asked for by an embedder on 2026-12-12
    (its web pages check for hangs, wait for a paint, evaluate scripts and run a script before the page's own, all
-   through DevTools now). Not started. The design below was checked on 2026-12-12 against the sources of CEF branch
-   8078, of CefSharp's master and of CEF's `CefMessageRouter`.
+   through DevTools now). In progress: the prototype is done and the public API decided (below); the channel itself
+   is next. The design below was checked on 2026-12-12 against the sources of CEF branch 8078, of CefSharp's master
+   and of CEF's `CefMessageRouter`.
    - Why: DevTools is a debugger's protocol. With `Runtime.enable` a session keeps the arguments of every `console.*`
      call while the document lives (a page that logs for weeks grows without end; whether releasing the `console`
      object group bounds it is not checked), so a binding (`Runtime.addBinding`, which new documents get only while
@@ -248,20 +249,22 @@ findings that the code does not show are recorded here as well.
        `cefkit-helper`, `--self-subprocess` and an embedder's own sub-process executable all have it, and the helper
        stays generic. Its wrappers (V8, process messages, list and dictionary values) are internal; only the channel
        is public.
-     - Settings in `extra_info` of `CreateBrowser` (the C API has it, the wrapper does not yet): the protocol version,
-       the JavaScript layer of CefKit (sent from the browser side, so a fix of the layer is a CefKit version, not a
-       runtime revision), the embedder's document script, a global name (none by default), allowed origins,
-       subframes. No settings, no channel. CEF gives a popup an empty `extra_info`: `OnBeforePopup` copies the
-       opener's (CefSharp's popups get its defaults instead, on for any origin). The render process side reads them
-       in `OnBrowserCreated`, before any document; a browser with the same identifier can be created again before
-       the old one is destroyed (a cross-origin navigation), so they are kept with a count per identifier.
+     - Settings in `extra_info` of `CreateBrowser`, which CefKit fills from `CefClient.ScriptChannel` (the wrapper
+       passes no `extra_info` yet): the protocol version, the JavaScript layer of CefKit (sent from the browser side,
+       so a fix of the layer is a CefKit version, not a runtime revision), the embedder's document script, a global
+       name (none by default), allowed origins, subframes. No settings, no channel. CEF gives a popup an empty
+       `extra_info`: `OnBeforePopup` copies the opener's (CefSharp's popups get its defaults instead, on for any
+       origin). The render process side reads them in `OnBrowserCreated`, before any document; a browser with the
+       same identifier can be created again before the old one is destroyed (a cross-origin navigation), so they are
+       kept with a count per identifier.
      - `OnContextCreated` comes for every world: the layer goes into the main world only
-       (`context.IsSame(frame.GetV8Context())`, as in CefSharp), with state per context, not per frame. One native
-       function goes to the layer as an argument, not onto `window`; then the document script runs with the channel
-       as its argument, before the page's scripts; `window[name]` only with a global name. The layer gives
-       `post(value)`, `query(value)` returning a promise and `onmessage`. Values cross as JSON, from a
-       `JSON.stringify` taken when the layer is installed: a cycle or a BigInt throws in the page (CefSharp posts a
-       silent null for a cycle).
+       (`context.IsSame(frame.GetV8Context())`, as in CefSharp), with state per context, not per frame. It is in
+       every document of the covered frames and serves the embedder's calls there; the page gets the channel only
+       where its origin is allowed. One native function goes to the layer as an argument, not onto `window`; then
+       the document script runs with the channel as its argument, before the page's scripts; `window[name]` only
+       with a global name. The layer gives `post(value)`, `query(value)` returning a promise and `onmessage`. Values
+       cross as JSON, from a `JSON.stringify` taken when the layer is installed: a cycle or a BigInt throws in the
+       page (CefSharp posts a silent null for a cycle).
      - A script result: native `Eval` in the main world of the frame. CEF compiles it as an internal script, so the
        page's CSP does not apply, as it would to code compiled by the layer (`new Function`). The semantics of
        `Runtime.evaluate`: the completion value, no `return` needed (unlike an async function); a thenable result is
@@ -269,11 +272,12 @@ findings that the code does not show are recorded here as well.
      - A ping is answered natively, without V8: no answer means the render thread is busy.
      - The render process side reports every context it sets up, with the protocol version: the browser side knows
        which frames have the channel and fails fast with a runtime that has none.
-     - Pending calls are kept per frame and failed by the browser side: on `OnFrameDetached` of their frame (a
-       `cef_frame_handler_t` wrapper), `OnRenderProcessTerminated` and `OnBeforeClose` (`CefMessageRouter`,
-       `include/wrapper/cef_message_router.h`, does it from `OnBeforeClose`, `OnRenderProcessTerminated` and
-       `OnBeforeBrowse`). Not from `OnContextReleased`: script is forbidden there (`CefScriptForbiddenScope`), and a
-       message from a frame host already detached is dropped. Timeouts stay with the embedder.
+     - Pending calls are kept per frame and failed by the browser side (`CefScriptChannelException`): on
+       `OnFrameDetached` of their frame (a `cef_frame_handler_t` wrapper), `OnRenderProcessTerminated` and
+       `OnBeforeClose` (`CefMessageRouter`, `include/wrapper/cef_message_router.h`, does it from `OnBeforeClose`,
+       `OnRenderProcessTerminated` and `OnBeforeBrowse`). Not from `OnContextReleased`: script is forbidden there
+       (`CefScriptForbiddenScope`), and a message from a frame host already detached is dropped. Timeouts stay with
+       the embedder.
      - The main frame object changes with a cross-origin navigation and after a crash (`OnMainFrameChanged`), and the
        old and the new one live side by side for a while; answers carry the context, so the answer of an old document
        is not taken for one of a new document. In CefSharp the context notices of a new render process came before
@@ -300,13 +304,36 @@ findings that the code does not show are recorded here as well.
        identifier of CEF is the id of the render process host and the frame token (`%X-%s`,
        `libcef/common/frame_util.cc`), and it went 5-…, 6-…, 7-…. Pending calls kept per frame identifier separated
        those documents by themselves.
-   - Public API, a proposal to settle before the code (a published version is final): `CefScriptChannelSettings`
-     (`DocumentScript`, `GlobalName`, `AllowedOrigins`, `Subframes`) as a new optional argument of `CreateBrowser`;
-     `CefClient.ScriptChannel` with `OnMessage(browser, frame, json)`, `OnQuery(browser, frame, json, callback)`,
-     `EvaluateAsync(frame, script, cancellationToken)` returning a `JsonElement` (`CefScriptException` for an
-     exception of the script), `Post(frame, json)` and `PingAsync(frame, cancellationToken)`. Pending calls end with
-     an exception when their frame goes. Subframes need frame lookup as well: `get_frame_by_identifier`,
-     `get_frame_by_name` and `get_frame_names` of `cef_browser_t`.
+   - Public API, decided on 2026-12-13 (a published version is final):
+     - `CefClient.ScriptChannel`: a `CefScriptChannel`, subclassed by the embedder. Its settings are init-only
+       properties, read when a browser is created with the client (so `CreateBrowser` keeps its signature) and
+       copied into its popups: `DocumentScript` (the body of `function (channel) { ... }`), `GlobalName` (null: page
+       scripts do not see the channel), `AllowedOrigins` (empty: any origin; an opaque origin matches no list) and
+       `Subframes` (false: the main frame only). Settings and callbacks in one object: no browser with settings but
+       without a handler, or the other way round.
+     - Page to embedder, on the CEF UI thread in the order of arrival, browser and frame valid during the call:
+       `OnChannelCreated(browser, frame)` (a new document has the channel, after the commit and before the page's
+       scripts; also the sign that the runtime has the channel), `OnMessage(browser, frame, json)` and
+       `OnQuery(browser, frame, json, callback)`, `callback.Failure("not handled")` by default. A
+       `CefScriptQueryCallback` is answered with `Success(json = null)` or `Failure(message)` from any thread, later
+       if need be; the first answer counts.
+     - Embedder to page, from any thread: `EvaluateAsync(frame, script, cancellationToken)` returning a
+       `JsonElement` (the completion value, a promise awaited, `undefined` as `default(JsonElement)`, as in
+       `CefDevToolsClient`), `Post(frame, json)` (to `channel.onmessage`, dropped without one) and
+       `PingAsync(frame, cancellationToken)`. `Post` and `Success` check the JSON (`ArgumentException`); a
+       cancellation ends the wait, not the script.
+     - Exceptions: `CefScriptException` (the script threw, or its promise was rejected) and
+       `CefScriptChannelException` (no answer can come: the document or the frame went, the render process ended,
+       the browser closed, the frame is not covered, or the runtime has no channel).
+     - In the page: `channel.post(value)`, `channel.query(value)` returning a promise (rejected with
+       `Error(message)` after `Failure`) and `channel.onmessage = value => ...`.
+     - `AllowedOrigins` gates only what the page gets (the document script, `post`, `query`, `onmessage`, the global
+       name): `EvaluateAsync` and `PingAsync` work in every document of the covered frames, as the embedder's calls
+       through DevTools do now.
+     - `CefFrame.Identifier` becomes public, to key state per document. Internal: the wrappers, the protocol and the
+       layer; the prototype's `CefClient.ChannelMessage` and `InternalsVisibleTo` for the smoke check go. Frame
+       lookup (`get_frame_by_identifier`, `get_frame_by_name`, `get_frame_names` of `cef_browser_t`) when an embedder
+       needs it: the callbacks bring their frames.
    - Work, by an estimate on 2026-12-12 (the managed layer is about 4,400 lines, the helper 25):
      - a prototype first, half a day — done (above);
      - wrappers (the prototype has the process message, list and dictionary values, `extra_info` in `CreateBrowser`,
