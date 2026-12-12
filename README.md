@@ -82,7 +82,8 @@ Rules of the road:
   handler methods are released when the method returns; keep a `Clone()` to use one later.
 - **Threads.** Handlers run on CEF threads, mostly the UI thread (`CefThreadId.UI`). `CefRuntime.PostTask` and
   `CefRuntime.InvokeAsync` run code there. Exceptions in handlers never reach CEF: they go to
-  `CefRuntime.CallbackException`.
+  `CefRuntime.CallbackException`, and without subscribers (as in sub-processes, where CefKit's side of the
+  JavaScript channel runs) to the CEF log as errors: the file of `CefSettings.LogFile`, which every process writes to.
 - **JavaScript.** `CefClient.ScriptChannel`, a subclass of `CefScriptChannel`, needs the `CefKit.Runtime` of the
   same release: its helper has CefKit's side of the channel in the render process (with an older one nothing answers).
   - Its settings are read when a browser is created and copied into its popups. Every document of a covered frame

@@ -36,6 +36,9 @@ public class CefApp : CefHandler<cef_app_t>
     {
         try
         {
+            // Asked in render processes only, after the start-up has set up logging
+            CefLog.OnRenderProcess();
+
             // The render process side of the JavaScript channel: idle for browsers that do not ask for it
             return (cef_render_process_handler_t*)Channel.RenderProcessSide.Instance.AddRefNative();
         }

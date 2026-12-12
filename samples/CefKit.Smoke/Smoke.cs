@@ -397,6 +397,41 @@ internal sealed class Report
         Console.WriteLine($"  FAILED: {text}");
         Passed = false;
     }
+
+    /// <summary>
+    /// Subscribed to <see cref="CefRuntime.CallbackException"/> for the run: an exception in a callback fails it.
+    /// </summary>
+    public void OnCallbackException(Exception exception) => Fail($"callback exception: {exception}");
+}
+
+/// <summary>
+/// The CEF log of the run, which CEF is still writing.
+/// </summary>
+internal static class CefLogFile
+{
+    /// <summary>
+    /// The lines with the given text; none without a log.
+    /// </summary>
+    public static List<string> Lines(string? logFile, string text)
+    {
+        var lines = new List<string>();
+        if (logFile is null || !File.Exists(logFile))
+        {
+            return lines;
+        }
+
+        using var stream = new FileStream(logFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var reader = new StreamReader(stream);
+        while (reader.ReadLine() is { } line)
+        {
+            if (line.Contains(text, StringComparison.Ordinal))
+            {
+                lines.Add(line);
+            }
+        }
+
+        return lines;
+    }
 }
 
 /// <summary>

@@ -23,7 +23,8 @@ State and the work that is left: `ROADMAP.md`. Keep it current when a step is do
   OS (CEF minimal distribution without import libraries and sandbox executables, plus the helper, staged in
   `artifacts/runtime/<rid>`; `libcef.so` stripped). Runtime version: CEF version + `runtimeRevision` (156.0.15.1).
 - `src/CefKit/` — `CefRuntime` (load, API check, helper path, initialize, threads; on Linux it puts back the signal
-  dispositions Chromium replaces during the initialization, `Native/SignalDispositions.cs`), `CefHandler`
+  dispositions Chromium replaces during the initialization, `Native/SignalDispositions.cs`; exceptions of callbacks
+  without subscribers go to the CEF log, `Native/CefLog.cs`, also from render processes), `CefHandler`
   (.NET-implemented CEF interfaces: native struct with reference count), `CefObject` (CEF-implemented objects: one
   owned reference), handlers in `Handlers/`, `CefDevToolsClient`, `CefScriptChannel` (the JavaScript channel, its
   browser side; `Channel/`: the render process side that every `CefApp` gives CEF, the protocol with the JavaScript
@@ -33,9 +34,10 @@ State and the work that is left: `ROADMAP.md`. Keep it current when a step is do
   `build/CefKit.Runtime.<rid>.targets`: `runtime/**` of the package next to the output and publish directory for
   that RID, or for a RID-less build on that OS; opt-out `CefKitCopyRuntime=false`; chmod of the helper on Linux.
 - `samples/CefKit.Smoke` — end-to-end check with a real CEF: off-screen (`SmokeRun`, with input on a page of its own:
-  `InputRun`, and the history in browsers of its own: `HistoryRun`), or on Windows in a child window of a test window (`--windowed`: `WindowedRun`, `TestWindow`, which
-  also hands back a foreground Chromium takes), or the JavaScript channel in off-screen browsers (`--channel`:
-  `ChannelRun`); on Linux also the signal handlers of .NET after the initialization (`SignalCheck`);
+  `InputRun`, and the history in browsers of its own: `HistoryRun`), or on Windows in a child window of a test
+  window (`--windowed`: `WindowedRun`, `TestWindow`, which also hands back a foreground Chromium takes), or the
+  JavaScript channel in off-screen browsers (`--channel`: `ChannelRun`); on Linux also the signal handlers of .NET
+  after the initialization (`SignalCheck`);
   `samples/CefKit.Smoke.Packages` — the same sources built from `nupkgs/` (own packages folder
   `artifacts/package-smoke/packages`, emptied of CefKit by `pack.ps1`; `-p:CefKitSource=true` — CefKit from the
   sources, the runtime from its package).

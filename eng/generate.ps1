@@ -112,7 +112,10 @@ if ($Part -in 'all', 'common') {
     if (-not (Test-Path (Join-Path $windowsRoot 'include'))) { throw "No Windows headers: pwsh eng/fetch-cef.ps1 -Platform windows64" }
     $capi = Get-ChildItem (Join-Path $windowsRoot 'include/capi') -Filter *.h -File | Sort-Object Name
     $umbrella = Join-Path $work 'cefkit_capi.h'
-    @($capi | ForEach-Object { "#include `"include/capi/$($_.Name)`"" }) + '#include "include/cef_version_info.h"' |
+
+    # cef_log and the log level are in an internal header that no C API header includes
+    @($capi | ForEach-Object { "#include `"include/capi/$($_.Name)`"" }) + '#include "include/cef_version_info.h"' +
+        '#include "include/internal/cef_logging_internal.h"' |
         Set-Content $umbrella
     $platformHeaders = 'cef_types_win.h', 'cef_types_linux.h', 'cef_types_mac.h'
     $traverse = @($capi.FullName) +

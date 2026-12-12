@@ -7,7 +7,7 @@ namespace CefKit.Smoke;
 /// </summary>
 internal static class SmokeRun
 {
-    public static async Task RunAsync(Options options, Report report)
+    public static async Task RunAsync(Options options, Report report, string logFile)
     {
         var page = new SmokePage(options.Width, options.Height);
         var client = new CefClient
@@ -96,6 +96,7 @@ internal static class SmokeRun
             }
 
             await HistoryRun.RunAsync(options, report);
+            await CheckCallbackLogAsync(report, logFile);
 
             report.Info(Processes.Describe(options.SelfSubprocess ? Environment.ProcessPath! : "cefkit-helper"));
 
@@ -119,5 +120,35 @@ internal static class SmokeRun
             devTools?.Dispose();
             browser?.Dispose();
         }
+    }
+
+    /// <summary>
+    /// Without subscribers to <see cref="CefRuntime.CallbackException"/> an exception in a callback goes to the CEF log
+    /// as an error: a task posted to the UI thread throws, with text that the UTF-8 of the log must carry.
+    /// </summary>
+    private static async Task CheckCallbackLogAsync(Report report, string logFile)
+    {
+        var text = $"smoke {Environment.ProcessId}: Grüße, мир ✓";
+        string? line = null;
+        CefRuntime.CallbackException -= report.OnCallbackException;
+        try
+        {
+            CefRuntime.PostTask(CefThreadId.UI, () => throw new InvalidOperationException(text));
+            var clock = Stopwatch.StartNew();
+            while (line is null && clock.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                await Task.Delay(50);
+                line = CefLogFile.Lines(logFile, text).FirstOrDefault();
+            }
+        }
+        finally
+        {
+            CefRuntime.CallbackException += report.OnCallbackException;
+        }
+
+        // Chromium 156 writes [process:thread:time:ERROR:CefKit:0] before the message
+        report.Check($"callback exception without subscribers in the CEF log: {line ?? "MISSING"}",
+            line is not null && line.Contains(":ERROR:CefKit:", StringComparison.Ordinal) &&
+            line.EndsWith("] Exception in a CEF callback: System.InvalidOperationException: " + text, StringComparison.Ordinal));
     }
 }

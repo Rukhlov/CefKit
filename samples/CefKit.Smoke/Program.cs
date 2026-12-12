@@ -39,7 +39,7 @@ var root = Path.Combine(Path.GetTempPath(), "cefkit-smoke", $"p{Environment.Proc
 Directory.CreateDirectory(root);
 
 var report = new Report();
-CefRuntime.CallbackException += ex => report.Fail($"callback exception: {ex}");
+CefRuntime.CallbackException += report.OnCallbackException;
 Console.WriteLine($"CefKit smoke: CEF {CefRuntime.Version} (Chromium {CefRuntime.ChromiumVersion}), {Environment.OSVersion.Platform}, sub-process {Path.GetFileName(subprocess)}");
 Console.WriteLine($"  CEF log: {Path.Combine(root, "cef.log")}");
 
@@ -73,7 +73,7 @@ if (OperatingSystem.IsLinux())
 // CEF must be shut down from the thread that initialized it: the checks run asynchronously, this thread waits
 (options.Windowed ? WindowedRun.RunAsync(options, report, settings.LogFile)
     : options.Channel ? ChannelRun.RunAsync(options, report)
-    : SmokeRun.RunAsync(options, report)).GetAwaiter().GetResult();
+    : SmokeRun.RunAsync(options, report, settings.LogFile)).GetAwaiter().GetResult();
 if (OperatingSystem.IsLinux())
 {
     signals?.Finish(report);

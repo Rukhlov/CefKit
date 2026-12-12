@@ -520,4 +520,13 @@ public static unsafe partial class Methods
     [DllImport("libcef", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
     [return: NativeTypeName("const char *")]
     public static extern sbyte* cef_version_full();
+
+    [DllImport("libcef", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int cef_get_min_log_level();
+
+    [DllImport("libcef", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern int cef_get_vlog_level([NativeTypeName("const char *")] sbyte* file_start, [NativeTypeName("size_t")] nuint N);
+
+    [DllImport("libcef", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+    public static extern void cef_log([NativeTypeName("const char *")] sbyte* file, int line, int severity, [NativeTypeName("const char *")] sbyte* message);
 }

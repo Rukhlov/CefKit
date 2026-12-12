@@ -19,7 +19,11 @@ public static unsafe partial class CefRuntime
 
     /// <summary>
     /// A .NET method called by CEF threw. Exceptions must not cross into CEF, so CefKit catches them and reports
-    /// them here; without subscribers they go to standard error.
+    /// them here. Without subscribers, as in sub-processes, an exception goes to the CEF log as an error: the file of
+    /// <see cref="CefSettings.LogFile"/>, which every process of the application writes to (Chromium copies errors to
+    /// standard error when it logs to a file only). Where CEF does not take it (in the browser process before
+    /// <see cref="Initialize"/> and after <see cref="Shutdown"/>, in a sub-process other than a started render
+    /// process, with <see cref="CefLogSeverity.Disable"/>), it goes to standard error.
     /// </summary>
     public static event Action<Exception>? CallbackException;
 
@@ -276,7 +280,13 @@ public static unsafe partial class CefRuntime
         var handler = CallbackException;
         if (handler is null)
         {
-            Console.Error.WriteLine($"CefKit: exception in a CEF callback: {exception}");
+            // In sub-processes nobody subscribes, and the helper is a windowed executable on Windows: its standard
+            // error reaches no one
+            if (!CefLog.Write(CefLogSeverity.Error, $"Exception in a CEF callback: {exception}"))
+            {
+                Console.Error.WriteLine($"CefKit: exception in a CEF callback: {exception}");
+            }
+
             return;
         }
 

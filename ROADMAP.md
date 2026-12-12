@@ -6,7 +6,7 @@ findings that the code does not show are recorded here as well.
 ## State
 
 - Generated interop for CEF 156.0.15 (CEF API version 15600), the managed layer, the NativeAOT `cefkit-helper`,
-  565 unit tests on Linux.
+  569 unit tests on Linux.
 - The smoke check (`samples/CefKit.Smoke`), off-screen:
   - Windows (development machine and CI): 60 fps with CPU frames and with D3D11 shared textures, JavaScript through
     DevTools, a crashed renderer reported in 5–36 ms, reload in about 20 ms. With the .NET executable as the
@@ -84,10 +84,11 @@ findings that the code does not show are recorded here as well.
     2026-12-02) every check passes too, and the same delta scrolls 100 pixels there. CI: not checked.
 - `main` after 0.3.0, not released yet: the JavaScript channel (item 9, commit d985de3), the fix of
   `OnBeforePopup`, which kept a reference to the client for every popup (a browser that refused popups never let its
-  client go), and the history of a browser (item 8). CI runs on pushes to every branch since commit ecc6fff and
-  checks the channel (`--channel`) on both systems; it passed for ecc6fff on the branch and on `main`. Next release,
-  0.4.0, begun on 2026-12-13: items 8 (done), 9 (left: `cef_log` and a popup with the channel) and 10, with the runtime moved to CEF 156.0.30
-  (item 9, "The release").
+  client go), the history of a browser (item 8, commit ee12990) and the CEF log for exceptions of callbacks without
+  subscribers (item 9, "The CEF log"). CI runs on pushes to every branch since commit ecc6fff and checks the channel
+  (`--channel`) on both systems; it passed for ecc6fff on the branch and on `main`, and for ee12990 with the history
+  checks. Next release, 0.4.0, begun on 2026-12-13: items 8 and 9 (left: a popup with the channel) and 10, with the
+  runtime moved to CEF 156.0.30 (item 9, "The release").
 
 ## Next
 
@@ -199,7 +200,8 @@ findings that the code does not show are recorded here as well.
    `-p:CefKitSource=true` (the sources of the clone against the published runtime). The same embedder may ask next
    for `OnBeforePopup` with all of its arguments, `OnBeforePopupAborted` and `GetAuthCredentials`.
    - Read verbatim on 2026-12-13 (CEF branch 8078: `libcef/browser/browser_host_base.cc` and
-     `browser_contents_delegate.cc`; Chromium 156.0.8078.80: `content/browser/renderer_host/navigation_controller_impl.cc`):
+     `browser_contents_delegate.cc`; Chromium 156.0.8078.80:
+     `content/browser/renderer_host/navigation_controller_impl.cc`):
      CEF's `GoBack()` posts itself to the UI thread, waits out a navigation lock, then calls `CanGoBack()` and
      `GoBack()` of Chromium's controller. Both take `GetIndexForGoBack`, which steps over entries marked
      `should_skip_on_back_forward_ui` (the history manipulation intervention); `GoForward` likewise. An entry is marked
@@ -227,9 +229,9 @@ findings that the code does not show are recorded here as well.
    embedder needs neither DevTools nor code of its own in the render process. Asked for by an embedder on 2026-12-12
    (its web pages check for hangs, wait for a paint, evaluate scripts and run a script before the page's own, all
    through DevTools now). Implemented on 2026-12-13 with the decided API, in `main` since commit d985de3 (see
-   Implementation below); left: the log through `cef_log`, a popup with the channel, and the release with items 8
-   and 10. The design below was checked on 2026-12-12 against the sources of CEF branch 8078, of CefSharp's master
-   and of CEF's `CefMessageRouter`.
+   Implementation below), with the CEF log since 2026-12-13 as well; left: a popup with the channel, and the release
+   with items 8 and 10. The design below was checked on 2026-12-12 against the sources of CEF branch 8078, of
+   CefSharp's master and of CEF's `CefMessageRouter`.
    - Why: DevTools is a debugger's protocol. With `Runtime.enable` a session keeps the arguments of every `console.*`
      call while the document lives (a page that logs for weeks grows without end; whether releasing the `console`
      object group bounds it is not checked), so a binding (`Runtime.addBinding`, which new documents get only while
@@ -249,8 +251,8 @@ findings that the code does not show are recorded here as well.
      - Logging: the render process side writes to the CEF log through `cef_log`. The helper is a windowed executable
        on Windows, and `Console.Error`, where `CefRuntime.ReportCallbackException` writes, reaches no one. libcef
        exports `cef_log`, but the interop does not have it: nothing the umbrella header of `eng/generate.ps1`
-       includes reaches `include/internal/cef_logging_internal.h`. Add it there and regenerate, from both
-       distributions (`pwsh eng/fetch-cef.ps1 -Platform linux64` on a machine with only the Windows one).
+       includes reaches `include/internal/cef_logging_internal.h`. Add it there and regenerate: done, see "The CEF
+       log" under Implementation.
      - The release: one version with items 8 and 10, with the runtime moved to CEF 156.0.30 at the same time
        (runtime 156.0.30.1, see item 5) and the interop regenerated from its headers: one upload of the runtime
        packages instead of two.
@@ -370,6 +372,32 @@ findings that the code does not show are recorded here as well.
      - Popups: `OnBeforePopup` gives an allowed popup the opener's channel, but not checked: CEF makes the popup of
        an off-screen browser a window (`SetAsPopup` in `CefBrowserCreateParams::InitWindowInfo`), and CefKit's
        `OnBeforePopup` does not give the window info to the embedder yet.
+     - The CEF log, 2026-12-13: the umbrella header of `eng/generate.ps1` includes `cef_logging_internal.h`, and
+       `Methods` got `cef_log`, `cef_get_min_log_level` and `cef_get_vlog_level`, nothing else changed (the common
+       part needs the Windows headers only: `-Part common`). Internal `Native/CefLog.cs`; without subscribers
+       `CefRuntime.ReportCallbackException` writes there as an error, and to standard error only where CEF does not
+       take the message. `RenderProcessSide` logs a warning when the layer's dispatcher throws (the layer catches what
+       the page's handlers throw, so it should not).
+       - From the sources (CEF branch 8078, Chromium 156.0.8078.80): `cef_log` (`libcef/common/base_impl.cc`) builds a
+         `logging::LogMessage` at once, so the minimum level is the caller's check (`LOG_IS_ON` of CEF's macros), and
+         `LogSeverity` Disable is a minimum level of FATAL (`InitLogging` in `chrome_main_delegate_cef.cc`). The
+         severity is Chromium's, -1 (verbose) to 2 (error); 3 (`LOG_FATAL`) would end the process, and `CefLog`
+         refuses it. Before Chromium sets up its logging a message goes to its defaults, on Windows a debug.log next
+         to the executable (`LOG_DEFAULT` in `base/logging.cc`). So `CefLog` writes only in the browser process
+         between `Initialize` and `Shutdown`, and in a render process once CEF has asked for the render process
+         handler, first at `OnWebKitInitialized` after the start-up (`libcef/renderer/render_manager.cc`). When Chromium
+         logs to a file only, it copies errors to standard error itself (`ShouldLogToStderr`), so a report does not
+         appear twice.
+       - Seen: Chromium 156 writes `[process:thread:time:ERROR:CefKit:0]` before the message, and its own sources with
+         their whole relative path (`third_party\blink\common\chrome_debug_urls.cc:167`), so the file is "CefKit" and
+         the line 0: `[CallerFilePath]` would put the path of the build machine into the log and the assembly. The
+         smoke check's console shows the copy on standard error.
+       - Checks: the smoke check (`SmokeRun.CheckCallbackLogAsync`: without subscribers a task on the UI thread throws,
+         and its line with the UTF-8 text is in the CEF log) passes on Windows and in WSL (Ubuntu 24.04). The render
+         process side checked once on Windows with a temporary exception in `OnBrowserCreated`: with the NativeAOT
+         helper and with `--self-subprocess`, each of the 10 render processes of a run wrote its line to the log file of
+         the browser process, UTF-8 intact. Unit tests (`CefLogTests`): the severities refused, standard error without
+         CEF.
    - Work, by an estimate on 2026-12-12 (the managed layer is about 4,400 lines, the helper 25):
      - a prototype first, half a day — done (above);
      - wrappers (the prototype has the process message, list and dictionary values, `extra_info` in `CreateBrowser`,
@@ -382,7 +410,8 @@ findings that the code does not show are recorded here as well.
        exception), all in the generated interop but `cef_log` — 700–1,000 lines with XML docs, 1–1.5 days;
      - the channel: state per context on the render process side and per frame on the browser side, the JavaScript
        layer, the message format with its version, popups, logging — 500–800 lines, 1.5–2 days;
-     - `cef_log` in the generator and the regeneration from the 156.0.30 headers — an hour or two;
+     - `cef_log` in the generator and the regeneration from the 156.0.30 headers — an hour or two; `cef_log` done
+       (above), the regeneration goes with the move to 156.0.30;
      - checks: unit tests through fake CEF objects, the logic of the channel apart from CEF; the smoke check — a page
        calls the embedder and gets an answer, a script result with a promise, an exception as an error, a document
        without scripts, a cross-origin navigation and a crashed render process fail what is pending, a popup — on
@@ -390,7 +419,7 @@ findings that the code does not show are recorded here as well.
      - the release: a CefKit version and the 156.0.30.1 runtime on both RIDs; a few hours, mostly waiting.
 
      About 4–5 days left after the prototype, then the embedder's side (1–1.5 days). Done on 2026-12-13: the
-     wrappers, the channel and the checks; left: `cef_log` and the release.
+     wrappers, the channel, the checks and the CEF log; left: a popup with the channel and the release.
    - Unknowns:
      - Answered by the prototype: callbacks out of V8 into managed code work in the NativeAOT helper and in a .NET
        executable, on Windows and Linux, as they do in CefSharp (Windows) and OutSystems CefGlue

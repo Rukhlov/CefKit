@@ -148,32 +148,8 @@ internal static class WindowedRun
         var kept = takes.Where(t => t.FromOther && !t.HandedBack).Select(t => t.Phase).ToList();
         report.Check($"foreground kept from another process: {(kept.Count == 0 ? "never" : string.Join(", ", kept))}", kept.Count == 0);
 
-        var gpuCrashes = CountLogLines(logFile, "GPU process exited unexpectedly");
+        var gpuCrashes = CefLogFile.Lines(logFile, "GPU process exited unexpectedly").Count;
         report.Check($"GPU process crashes in the CEF log: {gpuCrashes}", gpuCrashes == 0);
-    }
-
-    /// <summary>
-    /// Lines of the CEF log (still being written) with the given text.
-    /// </summary>
-    private static int CountLogLines(string? logFile, string text)
-    {
-        if (logFile is null || !File.Exists(logFile))
-        {
-            return 0;
-        }
-
-        using var stream = new FileStream(logFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var reader = new StreamReader(stream);
-        var count = 0;
-        while (reader.ReadLine() is { } line)
-        {
-            if (line.Contains(text, StringComparison.Ordinal))
-            {
-                count++;
-            }
-        }
-
-        return count;
     }
 
     /// <summary>

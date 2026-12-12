@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using CefKit.Interop;
+using CefKit.Native;
 
 namespace CefKit.Channel;
 
@@ -248,7 +249,13 @@ internal sealed unsafe class RenderProcessSide : CefHandler<cef_render_process_h
             if (_documents.TryGetValue(frame.Identifier, out var document) && document.Dispatch is not null &&
                 (contextId is null || contextId == document.Id))
             {
-                using var result = document.Dispatch.Call(document.Context, arguments, out _);
+                // The layer catches what the page's handlers throw: an exception here is its own. Without one the
+                // document is going away
+                using var result = document.Dispatch.Call(document.Context, arguments, out var error);
+                if (result is null && error is not null)
+                {
+                    CefLog.Write(CefLogSeverity.Warning, $"CefKit's channel layer failed on a message from the browser process: {error}");
+                }
             }
         }
         finally
