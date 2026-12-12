@@ -6,7 +6,7 @@ findings that the code does not show are recorded here as well.
 ## State
 
 - Generated interop for CEF 156.0.15 (CEF API version 15600), the managed layer, the NativeAOT `cefkit-helper`,
-  569 unit tests on Linux.
+  575 unit tests on Linux.
 - The smoke check (`samples/CefKit.Smoke`), off-screen:
   - Windows (development machine and CI): 60 fps with CPU frames and with D3D11 shared textures, JavaScript through
     DevTools, a crashed renderer reported in 5–36 ms, reload in about 20 ms. With the .NET executable as the
@@ -84,11 +84,12 @@ findings that the code does not show are recorded here as well.
     2026-12-02) every check passes too, and the same delta scrolls 100 pixels there. CI: not checked.
 - `main` after 0.3.0, not released yet: the JavaScript channel (item 9, commit d985de3), the fix of
   `OnBeforePopup`, which kept a reference to the client for every popup (a browser that refused popups never let its
-  client go), the history of a browser (item 8, commit ee12990) and the CEF log for exceptions of callbacks without
-  subscribers (item 9, "The CEF log"). CI runs on pushes to every branch since commit ecc6fff and checks the channel
-  (`--channel`) on both systems; it passed for ecc6fff on the branch and on `main`, and for ee12990 with the history
-  checks. Next release, 0.4.0, begun on 2026-12-13: items 8 and 9 (left: a popup with the channel) and 10, with the
-  runtime moved to CEF 156.0.30 (item 9, "The release").
+  client go), the history of a browser (item 8, commit ee12990), the CEF log for exceptions of callbacks without
+  subscribers (item 9, "The CEF log", commit df8515a) and popups with all of the arguments of `OnBeforePopup` (item 9,
+  "Popups"). CI runs on pushes to every branch since commit ecc6fff and checks the channel (`--channel`) on both
+  systems; it passed for ecc6fff on the branch and on `main`, and for ee12990 with the history checks. Next release,
+  0.4.0, begun on 2026-12-13: items 8 and 9 (done) and 10, with the runtime moved to CEF 156.0.30 (item 9, "The
+  release").
 
 ## Next
 
@@ -198,7 +199,8 @@ findings that the code does not show are recorded here as well.
    DevTools (`Page.getNavigationHistory`, then `Page.navigateToHistoryEntry` on the adjacent entry) and reads the
    history the same way after every address change; it can try the wrappers before the release with
    `-p:CefKitSource=true` (the sources of the clone against the published runtime). The same embedder may ask next
-   for `OnBeforePopup` with all of its arguments, `OnBeforePopupAborted` and `GetAuthCredentials`.
+   for `OnBeforePopup` with all of its arguments and `OnBeforePopupAborted` (both in 0.4.0, item 9, "Popups"), and
+   `GetAuthCredentials`.
    - Read verbatim on 2026-12-13 (CEF branch 8078: `libcef/browser/browser_host_base.cc` and
      `browser_contents_delegate.cc`; Chromium 156.0.8078.80:
      `content/browser/renderer_host/navigation_controller_impl.cc`):
@@ -229,9 +231,9 @@ findings that the code does not show are recorded here as well.
    embedder needs neither DevTools nor code of its own in the render process. Asked for by an embedder on 2026-12-12
    (its web pages check for hangs, wait for a paint, evaluate scripts and run a script before the page's own, all
    through DevTools now). Implemented on 2026-12-13 with the decided API, in `main` since commit d985de3 (see
-   Implementation below), with the CEF log since 2026-12-13 as well; left: a popup with the channel, and the release
-   with items 8 and 10. The design below was checked on 2026-12-12 against the sources of CEF branch 8078, of
-   CefSharp's master and of CEF's `CefMessageRouter`.
+   Implementation below), with the CEF log and popups since 2026-12-13 as well; left: the release with items 8 and
+   10. The design below was checked on 2026-12-12 against the sources of CEF branch 8078, of CefSharp's master and of
+   CEF's `CefMessageRouter`.
    - Why: DevTools is a debugger's protocol. With `Runtime.enable` a session keeps the arguments of every `console.*`
      call while the document lives (a page that logs for weeks grows without end; whether releasing the `console`
      object group bounds it is not checked), so a binding (`Runtime.addBinding`, which new documents get only while
@@ -369,9 +371,37 @@ findings that the code does not show are recorded here as well.
      - Not as decided: a runtime without the channel (an older CefKit.Runtime) answers nothing, so its calls end only
        with their cancellation, and `OnChannelCreated` never comes; a render process of another protocol version
        is reported through `CefRuntime.CallbackException`, and its calls fail at once.
-     - Popups: `OnBeforePopup` gives an allowed popup the opener's channel, but not checked: CEF makes the popup of
-       an off-screen browser a window (`SetAsPopup` in `CefBrowserCreateParams::InitWindowInfo`), and CefKit's
-       `OnBeforePopup` does not give the window info to the embedder yet.
+     - Popups, 2026-12-13: `OnBeforePopup` gave an allowed popup the opener's channel, but it could not be checked
+       off-screen: CEF makes the popup of an off-screen browser a window, and CefKit's `OnBeforePopup` did not give
+       the window info to the embedder. Decided on 2026-12-13: `OnBeforePopup` with all of its arguments now, in
+       0.4.0, rather than a check in a window. A new overload `OnBeforePopup(browser, frame, CefPopupRequest)`, whose
+       default calls the old one (an embedder that overrides only that one keeps working): the popup id, target URL
+       and frame name, `CefWindowOpenDisposition`, the user gesture and `CefPopupFeatures` to read; `WindowInfo` (null
+       keeps CEF's window), `Client` (null keeps the opener's; the popup gets its channel) and `Settings` (the values
+       set replace the opener's) to set. `OnBeforePopupAborted(browser, popupId)` as well.
+       - From the sources (CEF branch 8078, `libcef/browser/browser_info_manager.cc` and `browser_host_create.cc`):
+         `CanCreateWindow` starts with `InitWindowInfo`, a top-level window (`SetAsPopup` on Windows, a plain window
+         on Linux) with the opener's Alloy style and the bounds of the features; the popup is windowless only if
+         `OnBeforePopup` sets `windowless_rendering_enabled` and its client has a render handler (`IsWindowless`).
+         CEF's C++ wrapper (`life_span_handler_ctocpp`) takes the client and `extra_info` put in place of the given
+         ones with their reference, and only when the pointer changed: CefKit writes back a client only when it is
+         not the opener's, and builds `extra_info` before it changes any of CEF's values, so nothing throws after.
+       - Not offered: `no_javascript_access`. Seen with an off-screen popup of `window.open`: with it set the popup is
+         created (`OnAfterCreated`) but never navigates, no channel, no frames, and closing it does not finish while
+         its opener lives. Chromium 156 (`RenderFrameHostImpl::CreateNewWindow`, `WebContentsImpl::CreateNewWindow`)
+         puts such a window in a new browsing instance and tells the opener's renderer to ignore it, but shows and
+         navigates it itself only when the opener is suppressed (noopener), when the flag changes nothing. CefKit
+         leaves CEF's value; a property can come later without breaking anyone. CEF's header says "set to false"
+         where it means true.
+       - Checks: unit tests (`CefPopupTests`, through the struct): what the request carries, an embedder of the old
+         overload, what the handler sets reaching CEF's window info and settings (the size and the rest kept), the
+         references of a new client and of the opener's, the opener's client given back changing nothing, a canceled
+         popup changing nothing, the aborted popup. The smoke check `--channel` opens two popups of `window.open` from
+         clicks and makes them off-screen: one keeps the opener's client (its handlers, its channel), one gets a
+         client of its own with the same channel; in each the channel is created, the document script runs, an
+         evaluation sees `about:blank` and the opener, a ping is answered, the window handle is 0; the second paints
+         frames of its own page and its client is released after it closed. It passes on Windows (with the helper and
+         with `--self-subprocess`) and in WSL (Ubuntu 24.04).
      - The CEF log, 2026-12-13: the umbrella header of `eng/generate.ps1` includes `cef_logging_internal.h`, and
        `Methods` got `cef_log`, `cef_get_min_log_level` and `cef_get_vlog_level`, nothing else changed (the common
        part needs the Windows headers only: `-Part common`). Internal `Native/CefLog.cs`; without subscribers
@@ -419,7 +449,7 @@ findings that the code does not show are recorded here as well.
      - the release: a CefKit version and the 156.0.30.1 runtime on both RIDs; a few hours, mostly waiting.
 
      About 4–5 days left after the prototype, then the embedder's side (1–1.5 days). Done on 2026-12-13: the
-     wrappers, the channel, the checks and the CEF log; left: a popup with the channel and the release.
+     wrappers, the channel, the checks, the CEF log and popups; left: the release.
    - Unknowns:
      - Answered by the prototype: callbacks out of V8 into managed code work in the NativeAOT helper and in a .NET
        executable, on Windows and Linux, as they do in CefSharp (Windows) and OutSystems CefGlue

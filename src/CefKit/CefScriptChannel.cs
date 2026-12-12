@@ -10,12 +10,12 @@ namespace CefKit;
 /// embedder in the render process (CefKit's code there comes with the sub-process: the CefKit.Runtime package of the
 /// same release; with an older one nothing answers, so calls end only with their cancellation, and
 /// <see cref="OnChannelCreated"/> never comes). Set it as <see cref="CefClient.ScriptChannel"/> before creating
-/// browsers with the client: its settings are read when a browser is created and copied into the popups of that
-/// browser. Every document of a
-/// covered frame (the main frame; every frame with <see cref="Subframes"/>) gets CefKit's layer in its main world
-/// right after its commit, so the embedder can evaluate scripts there and ping its render process; the page itself
-/// gets the channel only where its origin is allowed: the document script, channel.post, channel.query and
-/// channel.onmessage, and window[<see cref="GlobalName"/>] if set. In the page, channel.post(value) comes to
+/// browsers with the client: its settings are read when a browser is created and copied into the popups that keep
+/// the client (a popup given another client in CefLifeSpanHandler.OnBeforePopup gets the channel of that one). Every
+/// document of a covered frame (the main frame; every frame with <see cref="Subframes"/>) gets CefKit's layer in its
+/// main world right after its commit, so the embedder can evaluate scripts there and ping its render process; the
+/// page itself gets the channel only where its origin is allowed: the document script, channel.post, channel.query
+/// and channel.onmessage, and window[<see cref="GlobalName"/>] if set. In the page, channel.post(value) comes to
 /// <see cref="OnMessage"/>, channel.query(value) returns a promise that <see cref="OnQuery"/> settles, and
 /// channel.onmessage = value => ... gets what <see cref="Post"/> sends. Values cross as JSON: undefined goes as null,
 /// a cycle or a BigInt throws in the page.

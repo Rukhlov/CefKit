@@ -10,9 +10,28 @@ namespace CefKit;
 public class CefLifeSpanHandler : CefHandler<cef_life_span_handler_t>
 {
     /// <summary>
-    /// A page wants a popup. Return true to cancel it; false lets CEF create it.
+    /// A page wants a popup. Return true to cancel it; false lets CEF create it. The overload with the
+    /// <see cref="CefPopupRequest"/>, which CefKit calls, comes here by default.
     /// </summary>
     protected virtual bool OnBeforePopup(CefBrowser browser, CefFrame frame, string targetUrl, string targetFrameName, bool userGesture) => false;
+
+    /// <summary>
+    /// A page wants a popup: the request tells what CEF knows about it and takes what the popup gets. CEF makes the
+    /// popup a top-level window, also for an off-screen opener, unless <see cref="CefPopupRequest.WindowInfo"/> says
+    /// otherwise. Return true to cancel it; false lets CEF create it, then OnAfterCreated comes for its browser, or
+    /// <see cref="OnBeforePopupAborted"/> for this one if the creation fails. By default this calls the overload
+    /// without the request.
+    /// </summary>
+    protected virtual bool OnBeforePopup(CefBrowser browser, CefFrame frame, CefPopupRequest popup) =>
+        OnBeforePopup(browser, frame, popup.TargetUrl, popup.TargetFrameName, popup.UserGesture);
+
+    /// <summary>
+    /// A popup that OnBeforePopup allowed was not created: popupId is the <see cref="CefPopupRequest.PopupId"/> of its
+    /// request. The opener may be closing already (<see cref="CefBrowser.IsValid"/> false).
+    /// </summary>
+    protected virtual void OnBeforePopupAborted(CefBrowser browser, int popupId)
+    {
+    }
 
     /// <summary>
     /// The browser exists; the first time a browser can be used.
@@ -37,6 +56,7 @@ public class CefLifeSpanHandler : CefHandler<cef_life_span_handler_t>
     private protected override unsafe void Fill(cef_life_span_handler_t* native)
     {
         native->on_before_popup = &BeforePopup;
+        native->on_before_popup_aborted = &BeforePopupAborted;
         native->on_after_created = &AfterCreated;
         native->do_close = &Close;
         native->on_before_close = &BeforeClose;
@@ -48,25 +68,54 @@ public class CefLifeSpanHandler : CefHandler<cef_life_span_handler_t>
         cef_popup_features_t* features, void* windowInfo, cef_client_t** client, cef_browser_settings_t* settings,
         cef_dictionary_value_t** extraInfo, int* noJavascriptAccess)
     {
-        // The client (the opener's, which stays) and extra_info come with references of their own that the receiver
-        // releases, as libcef_dll/cpptoc/life_span_handler_cpptoc.cc does
+        // The client (the opener's) and extra_info come with references of their own that the receiver releases, as
+        // libcef_dll/cpptoc/life_span_handler_cpptoc.cc does. CEF takes the reference of a client or an extra_info put
+        // in their place, and only then: an unchanged pointer keeps CEF's own
         var openerClient = client == null ? null : *client;
         var givenExtraInfo = extraInfo == null ? null : *extraInfo;
         try
         {
             using var b = CefBrowser.From(browser);
             using var f = CefFrame.From(frame);
-            var cancel = b is null || f is null || FromNative<CefLifeSpanHandler>(self).OnBeforePopup(b, f,
-                CefStrings.Read(targetUrl) ?? string.Empty, CefStrings.Read(targetFrameName) ?? string.Empty, userGesture != 0);
-
-            // CEF gives a popup an empty extra_info: it gets the settings of the opener's JavaScript channel
-            if (!cancel && extraInfo != null && openerClient != null && FromNative<CefClient>(openerClient).ScriptChannel is { } channel)
+            if (b is null || f is null)
             {
-                using var info = channel.CreateExtraInfo();
+                return 1;
+            }
+
+            var popup = new CefPopupRequest(popupId, CefStrings.Read(targetUrl) ?? string.Empty, CefStrings.Read(targetFrameName) ?? string.Empty,
+                (CefWindowOpenDisposition)disposition, userGesture != 0, CefPopupFeatures.FromNative(features));
+            if (FromNative<CefLifeSpanHandler>(self).OnBeforePopup(b, f, popup))
+            {
+                return 1;
+            }
+
+            // CEF gives a popup an empty extra_info: it gets the settings of its client's JavaScript channel. Made
+            // before any of CEF's values change, so that nothing throws after
+            var opener = openerClient == null ? null : FromNative<CefClient>(openerClient);
+            var replaced = popup.Client is not null && !ReferenceEquals(popup.Client, opener);
+            using var info = (popup.Client ?? opener)?.ScriptChannel?.CreateExtraInfo();
+            if (windowInfo != null)
+            {
+                popup.WindowInfo?.CopyTo(windowInfo);
+            }
+
+            if (settings != null)
+            {
+                popup.Settings?.ApplyTo(settings);
+            }
+
+            // no_javascript_access stays as CEF gave it (see CefPopupRequest)
+            if (client != null && replaced)
+            {
+                *client = (cef_client_t*)popup.Client!.AddRefNative();
+            }
+
+            if (extraInfo != null && info is not null)
+            {
                 *extraInfo = (cef_dictionary_value_t*)info.AddRefNative();
             }
 
-            return cancel ? 1 : 0;
+            return 0;
         }
         catch (Exception ex)
         {
@@ -84,6 +133,23 @@ public class CefLifeSpanHandler : CefHandler<cef_life_span_handler_t>
             {
                 givenExtraInfo->@base.release(&givenExtraInfo->@base);
             }
+        }
+    }
+
+    [UnmanagedCallersOnly]
+    private static unsafe void BeforePopupAborted(cef_life_span_handler_t* self, cef_browser_t* browser, int popupId)
+    {
+        try
+        {
+            using var b = CefBrowser.From(browser);
+            if (b is not null)
+            {
+                FromNative<CefLifeSpanHandler>(self).OnBeforePopupAborted(b, popupId);
+            }
+        }
+        catch (Exception ex)
+        {
+            CefRuntime.ReportCallbackException(ex);
         }
     }
 

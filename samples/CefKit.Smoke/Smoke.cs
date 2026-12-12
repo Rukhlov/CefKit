@@ -109,6 +109,9 @@ internal sealed class SmokePage
     private int _cpuFrames;
     private int _gpuFrames;
     private int _popupsRefused;
+    private int _browser;
+    private int _othersClosed;
+    private readonly List<CefBrowser> _others = [];
     private TaskCompletionSource _loaded = NewSignal();
     private TaskCompletionSource<CefTerminationStatus> _terminated = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -176,9 +179,34 @@ internal sealed class SmokePage
     public int GpuFrames => Volatile.Read(ref _gpuFrames);
 
     /// <summary>
-    /// Popups the page asked for: all refused.
+    /// Popups the page asked for and <see cref="AllowPopup"/> did not decide: all refused.
     /// </summary>
     public int PopupsRefused => Volatile.Read(ref _popupsRefused);
+
+    /// <summary>
+    /// Decides the popups of the page instead, on the CEF UI thread: true allows one, with what it set in the request.
+    /// </summary>
+    public Func<CefPopupRequest, bool>? AllowPopup { get; set; }
+
+    /// <summary>
+    /// Browsers created with these handlers after the page's own: popups that kept the client of their opener. The
+    /// caller disposes them.
+    /// </summary>
+    public IReadOnlyList<CefBrowser> OtherBrowsers
+    {
+        get
+        {
+            lock (_others)
+            {
+                return [.. _others];
+            }
+        }
+    }
+
+    /// <summary>
+    /// Other browsers closed so far.
+    /// </summary>
+    public int OtherBrowsersClosed => Volatile.Read(ref _othersClosed);
 
     public string PaintKind { get; private set; } = "no paints";
 
@@ -200,6 +228,10 @@ internal sealed class SmokePage
 
     private sealed class LifeSpanHandler(SmokePage page) : CefLifeSpanHandler
     {
+        // Without AllowPopup the short overload decides, as for an embedder that overrides only that one
+        protected override bool OnBeforePopup(CefBrowser browser, CefFrame frame, CefPopupRequest popup) =>
+            page.AllowPopup is { } allow ? !allow(popup) : base.OnBeforePopup(browser, frame, popup);
+
         protected override bool OnBeforePopup(CefBrowser browser, CefFrame frame, string targetUrl, string targetFrameName, bool userGesture)
         {
             Interlocked.Increment(ref page._popupsRefused);
@@ -208,12 +240,24 @@ internal sealed class SmokePage
 
         protected override void OnAfterCreated(CefBrowser browser)
         {
+            // A popup that kept the client of its opener comes here as well: the page's browser is the first
+            if (page.Created.Task.IsCompleted)
+            {
+                lock (page._others)
+                {
+                    page._others.Add(browser.Clone());
+                }
+
+                return;
+            }
+
             if (page._windowed)
             {
                 using var host = browser.GetHost();
                 page.BrowserWindow = host.WindowHandle;
             }
 
+            page._browser = browser.Identifier;
             page.Created.TrySetResult(browser.Clone());
         }
 
@@ -232,7 +276,17 @@ internal sealed class SmokePage
             return true;
         }
 
-        protected override void OnBeforeClose(CefBrowser browser) => page.Closed.TrySetResult();
+        protected override void OnBeforeClose(CefBrowser browser)
+        {
+            if (browser.Identifier == page._browser)
+            {
+                page.Closed.TrySetResult();
+            }
+            else
+            {
+                Interlocked.Increment(ref page._othersClosed);
+            }
+        }
     }
 
     private sealed class LoadHandler(SmokePage page) : CefLoadHandler

@@ -128,6 +128,93 @@ public enum CefLogSeverity
 }
 
 /// <summary>
+/// Where a page wants a popup opened (cef_window_open_disposition_t, Chromium's WindowOpenDisposition).
+/// </summary>
+public enum CefWindowOpenDisposition
+{
+    /// <summary>
+    /// Not known.
+    /// </summary>
+    Unknown = (int)cef_window_open_disposition_t.CEF_WOD_UNKNOWN,
+
+    /// <summary>
+    /// The current tab.
+    /// </summary>
+    CurrentTab = (int)cef_window_open_disposition_t.CEF_WOD_CURRENT_TAB,
+
+    /// <summary>
+    /// The one tab with the URL in the window.
+    /// </summary>
+    SingletonTab = (int)cef_window_open_disposition_t.CEF_WOD_SINGLETON_TAB,
+
+    /// <summary>
+    /// A new tab in the foreground: a link with target="_blank", shift and the middle button, ctrl and a click.
+    /// </summary>
+    NewForegroundTab = (int)cef_window_open_disposition_t.CEF_WOD_NEW_FOREGROUND_TAB,
+
+    /// <summary>
+    /// A new tab in the background: the middle button, ctrl and a click.
+    /// </summary>
+    NewBackgroundTab = (int)cef_window_open_disposition_t.CEF_WOD_NEW_BACKGROUND_TAB,
+
+    /// <summary>
+    /// A new popup window, e.g. window.open with a size.
+    /// </summary>
+    NewPopup = (int)cef_window_open_disposition_t.CEF_WOD_NEW_POPUP,
+
+    /// <summary>
+    /// A new window: shift and a click.
+    /// </summary>
+    NewWindow = (int)cef_window_open_disposition_t.CEF_WOD_NEW_WINDOW,
+
+    /// <summary>
+    /// Saved to disk: alt and a click.
+    /// </summary>
+    SaveToDisk = (int)cef_window_open_disposition_t.CEF_WOD_SAVE_TO_DISK,
+
+    /// <summary>
+    /// A new off-the-record (incognito) window.
+    /// </summary>
+    OffTheRecord = (int)cef_window_open_disposition_t.CEF_WOD_OFF_THE_RECORD,
+
+    /// <summary>
+    /// An error condition of the renderer.
+    /// </summary>
+    IgnoreAction = (int)cef_window_open_disposition_t.CEF_WOD_IGNORE_ACTION,
+
+    /// <summary>
+    /// An existing tab with the URL, in any window.
+    /// </summary>
+    SwitchToTab = (int)cef_window_open_disposition_t.CEF_WOD_SWITCH_TO_TAB,
+
+    /// <summary>
+    /// A document picture-in-picture window.
+    /// </summary>
+    NewPictureInPicture = (int)cef_window_open_disposition_t.CEF_WOD_NEW_PICTURE_IN_PICTURE,
+
+    /// <summary>
+    /// A split view beside the current tab.
+    /// </summary>
+    NewSplitView = (int)cef_window_open_disposition_t.CEF_WOD_NEW_SPLIT_VIEW,
+}
+
+/// <summary>
+/// The window features of a popup request (cef_popup_features_t): position and size where the page gave them, and
+/// whether the popup is to be shown without browser interface elements.
+/// </summary>
+public readonly record struct CefPopupFeatures(int? X, int? Y, int? Width, int? Height, bool IsPopup)
+{
+    internal static unsafe CefPopupFeatures FromNative(cef_popup_features_t* features) => features == null
+        ? default
+        : new CefPopupFeatures(
+            features->xSet != 0 ? features->x : null,
+            features->ySet != 0 ? features->y : null,
+            features->widthSet != 0 ? features->width : null,
+            features->heightSet != 0 ? features->height : null,
+            features->isPopup != 0);
+}
+
+/// <summary>
 /// Browser style: Alloy (no Chrome UI) or Chrome.
 /// </summary>
 public enum CefRuntimeStyle

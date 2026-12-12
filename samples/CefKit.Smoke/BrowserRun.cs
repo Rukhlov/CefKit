@@ -79,21 +79,26 @@ internal sealed class BrowserRun : IAsyncDisposable
     }
 
     /// <summary>
+    /// A client with the handlers of a page and, when given, a channel: of a browser of a check, or of a popup.
+    /// </summary>
+    public static CefClient CreateClient(SmokePage page, CefScriptChannel? channel) => new()
+    {
+        LifeSpanHandler = page.LifeSpan,
+        LoadHandler = page.Load,
+        DisplayHandler = page.Display,
+        RenderHandler = page.Render,
+        RequestHandler = page.Requests,
+        JsDialogHandler = new SilentDialogs(),
+        FocusHandler = new NoFocus(),
+        ScriptChannel = channel,
+    };
+
+    /// <summary>
     /// Creates the browser with a client that only CEF keeps: the caller gets a weak reference to it.
     /// </summary>
     private static WeakReference CreateBrowser(SmokePage page, CefScriptChannel? channel, string html)
     {
-        var client = new CefClient
-        {
-            LifeSpanHandler = page.LifeSpan,
-            LoadHandler = page.Load,
-            DisplayHandler = page.Display,
-            RenderHandler = page.Render,
-            RequestHandler = page.Requests,
-            JsDialogHandler = new SilentDialogs(),
-            FocusHandler = new NoFocus(),
-            ScriptChannel = channel,
-        };
+        var client = CreateClient(page, channel);
         using var context = CefRequestContext.CreateContext(new CefRequestContextSettings());
         if (!CefBrowserHost.CreateBrowser(CefWindowInfo.Offscreen(), client, Url(html), new CefBrowserSettings { WindowlessFrameRate = 30 }, context))
         {

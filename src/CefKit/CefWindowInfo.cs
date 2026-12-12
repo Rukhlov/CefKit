@@ -93,15 +93,7 @@ public sealed class CefWindowInfo
         {
             var info = (Interop.Windows.cef_window_info_t*)NativeMemory.AllocZeroed((nuint)sizeof(Interop.Windows.cef_window_info_t));
             info->size = (nuint)sizeof(Interop.Windows.cef_window_info_t);
-            info->ex_style = WindowsExStyle;
-            CefStrings.Set(&info->window_name, WindowName);
-            info->style = WindowsStyle;
-            info->bounds = Bounds.ToNative();
-            info->parent_window = ParentWindow;
-            info->windowless_rendering_enabled = Windowless ? 1 : 0;
-            info->shared_texture_enabled = SharedTextureEnabled ? 1 : 0;
-            info->external_begin_frame_enabled = ExternalBeginFrameEnabled ? 1 : 0;
-            info->runtime_style = (cef_runtime_style_t)RuntimeStyle;
+            CopyTo(info);
             return info;
         }
 
@@ -109,17 +101,66 @@ public sealed class CefWindowInfo
         {
             var info = (Interop.Linux.cef_window_info_t*)NativeMemory.AllocZeroed((nuint)sizeof(Interop.Linux.cef_window_info_t));
             info->size = (nuint)sizeof(Interop.Linux.cef_window_info_t);
-            CefStrings.Set(&info->window_name, WindowName);
-            info->bounds = Bounds.ToNative();
-            info->parent_window = ParentWindow;
-            info->windowless_rendering_enabled = Windowless ? 1 : 0;
-            info->shared_texture_enabled = SharedTextureEnabled ? 1 : 0;
-            info->external_begin_frame_enabled = ExternalBeginFrameEnabled ? 1 : 0;
-            info->runtime_style = (cef_runtime_style_t)RuntimeStyle;
+            CopyTo(info);
             return info;
         }
 
         throw new PlatformNotSupportedException("CefKit supports Windows and Linux");
+    }
+
+    /// <summary>
+    /// Writes these values over a platform cef_window_info_t that CEF owns (the window info of a popup), keeping its
+    /// size and the fields this class does not have.
+    /// </summary>
+    internal unsafe void CopyTo(void* info)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            CopyTo((Interop.Windows.cef_window_info_t*)info);
+        }
+        else if (OperatingSystem.IsLinux())
+        {
+            CopyTo((Interop.Linux.cef_window_info_t*)info);
+        }
+        else
+        {
+            throw new PlatformNotSupportedException("CefKit supports Windows and Linux");
+        }
+    }
+
+    /// <summary>
+    /// The name is replaced only when there is one to free or to set: no call into libcef otherwise.
+    /// </summary>
+    private static unsafe void SetName(cef_string_utf16_t* target, string? name)
+    {
+        if (target->str != null || !string.IsNullOrEmpty(name))
+        {
+            CefStrings.Set(target, name);
+        }
+    }
+
+    private unsafe void CopyTo(Interop.Windows.cef_window_info_t* info)
+    {
+        info->ex_style = WindowsExStyle;
+        SetName(&info->window_name, WindowName);
+        info->style = WindowsStyle;
+        info->bounds = Bounds.ToNative();
+        info->parent_window = ParentWindow;
+        info->windowless_rendering_enabled = Windowless ? 1 : 0;
+        info->shared_texture_enabled = SharedTextureEnabled ? 1 : 0;
+        info->external_begin_frame_enabled = ExternalBeginFrameEnabled ? 1 : 0;
+        info->runtime_style = (cef_runtime_style_t)RuntimeStyle;
+    }
+
+    private unsafe void CopyTo(Interop.Linux.cef_window_info_t* info)
+    {
+        SetName(&info->window_name, WindowName);
+        info->bounds = Bounds.ToNative();
+        info->parent_window = ParentWindow;
+        info->windowless_rendering_enabled = Windowless ? 1 : 0;
+        info->shared_texture_enabled = SharedTextureEnabled ? 1 : 0;
+        info->external_begin_frame_enabled = ExternalBeginFrameEnabled ? 1 : 0;
+        info->runtime_style = (cef_runtime_style_t)RuntimeStyle;
     }
 
     /// <summary>
@@ -165,5 +206,21 @@ public sealed class CefBrowserSettings
         settings->size = (nuint)sizeof(cef_browser_settings_t);
         settings->windowless_frame_rate = WindowlessFrameRate;
         settings->background_color = BackgroundColor;
+    }
+
+    /// <summary>
+    /// Writes the values that are set over settings CEF owns (those a popup takes from its opener); the rest stay.
+    /// </summary>
+    internal unsafe void ApplyTo(cef_browser_settings_t* settings)
+    {
+        if (WindowlessFrameRate != 0)
+        {
+            settings->windowless_frame_rate = WindowlessFrameRate;
+        }
+
+        if (BackgroundColor != 0)
+        {
+            settings->background_color = BackgroundColor;
+        }
     }
 }

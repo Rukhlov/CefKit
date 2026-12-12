@@ -5,11 +5,12 @@ namespace CefKit.Smoke;
 
 /// <summary>
 /// The JavaScript channel without DevTools (<see cref="CefScriptChannel"/>), run with --channel instead of the regular
-/// checks, in four browsers. The first has a document script and a global name: post, query and onmessage of the
+/// checks, in five browsers. The first has a document script and a global name: post, query and onmessage of the
 /// page, evaluations, a ping, a navigation and a crashed render process while a script still runs, documents without
 /// scripts, with a Content Security Policy that forbids scripts, and with an iframe the channel does not cover. The
-/// second allows only an origin that its data: pages do not have; the third covers subframes; the fourth refuses
-/// popups and must let its client go after it closes.
+/// second allows only an origin that its data: pages do not have; the third covers subframes; the fourth opens two
+/// off-screen popups with clients of their own and the same channel, the second without JavaScript access; the fifth
+/// refuses popups and must let its client go after it closes.
 /// </summary>
 internal static class ChannelRun
 {
@@ -38,6 +39,11 @@ internal static class ChannelRun
     private const string PopupPage =
         "<!doctype html><title>popups</title><a href=\"about:blank\" target=\"_blank\" style=\"position:fixed;inset:0\">popup</a>";
 
+    // window.open keeps the opener, unlike a link with target="_blank"
+    private const string OpenerPage =
+        "<!doctype html><title>opener</title><body style=\"margin:0\">" +
+        "<div style=\"position:fixed;inset:0\" onclick=\"window.open('about:blank', '_blank', 'width=320,height=240')\"></div>";
+
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
     public static async Task RunAsync(Options options, Report report)
@@ -45,6 +51,7 @@ internal static class ChannelRun
         await CheckAsync(report, "channel with a document script and a global name", () => MainChannelAsync(options, report));
         await CheckAsync(report, "channel with allowed origins", () => AllowedOriginsAsync(options, report));
         await CheckAsync(report, "channel with subframes", () => SubframesAsync(options, report));
+        await CheckAsync(report, "popups with the channel", () => PopupChannelAsync(options, report));
         await CheckAsync(report, "popups refused", () => PopupsAsync(options, report));
     }
 
@@ -213,6 +220,165 @@ internal static class ChannelRun
         }
     }
 
+    /// <summary>
+    /// Popups of window.open from clicks, which OnBeforePopup makes off-screen. The first keeps the opener's client, so
+    /// that its handlers and its channel serve the popup too; the second gets a client of its own with the same channel.
+    /// In each: the channel (created, the document script, an evaluation, a ping), no window, and closing; the client
+    /// of the second is released after it closed, so the reference CefKit gave CEF with it is CEF's to release.
+    /// </summary>
+    private static async Task PopupChannelAsync(Options options, Report report)
+    {
+        var channel = new TestChannel { DocumentScript = DocumentScript, GlobalName = "smoke" };
+        var requests = new List<CefPopupRequest>();
+        SmokePage? ownPage = null;
+        WeakReference? ownClient = null;
+        await using var run = await BrowserRun.StartAsync(options, channel, OpenerPage);
+        run.Page.AllowPopup = popup =>
+        {
+            popup.WindowInfo = CefWindowInfo.Offscreen();
+            lock (requests)
+            {
+                requests.Add(popup);
+                if (requests.Count == 2)
+                {
+                    var page = new SmokePage(options.Width, options.Height);
+                    popup.Client = BrowserRun.CreateClient(page, channel);
+                    ownClient = new WeakReference(popup.Client);
+                    Volatile.Write(ref ownPage, page);
+                }
+            }
+
+            return true;
+        };
+
+        // Input reaches a page once it has painted
+        await WaitAsync(() => run.Page.Frames > 0);
+        var mark = channel.Log.Count;
+        Click(run.Browser, 100, 100);
+        await WaitAsync(() => run.Page.OtherBrowsers.Count > 0);
+        var kept = run.Page.OtherBrowsers.FirstOrDefault() ?? throw new TimeoutException("No popup with the opener's client in 5 s");
+        var (state, ok) = await PopupStateAsync(channel, kept, mark);
+        var closed = await CloseAsync(kept, () => run.Page.OtherBrowsersClosed > 0);
+        var request = Request(requests, 0);
+        report.Check($"popup {request?.PopupId} with the opener's client: {Describe(request)}; {state}; closed {closed}",
+            IsWindowOpen(request) && ok && closed);
+
+        mark = channel.Log.Count;
+        Click(run.Browser, 100, 100);
+        await WaitAsync(() => Volatile.Read(ref ownPage) is not null);
+        var own = Volatile.Read(ref ownPage) ?? throw new TimeoutException("No second popup in 5 s");
+        var browser = await own.Created.Task.WaitAsync(Timeout);
+        (state, ok) = await PopupStateAsync(channel, browser, mark);
+        await WaitAsync(() => own.Frames > 0);
+        var frames = own.Frames;
+        closed = await CloseAsync(browser, () => own.Closed.Task.IsCompleted);
+        request = Request(requests, 1);
+
+        // The request is a plain object that still holds the client
+        request?.Client = null;
+        var released = ownClient is not null && await ReleasedAsync(ownClient);
+        report.Check($"popup {request?.PopupId} with a client of its own: {Describe(request)}; {state}, {frames} frames of its own page; closed {closed}, " +
+            $"its client released: {released}", IsWindowOpen(request) && ok && frames > 0 && closed && released);
+    }
+
+    /// <summary>
+    /// Whether the object goes away within 5 s of collections.
+    /// </summary>
+    private static async Task<bool> ReleasedAsync(WeakReference reference)
+    {
+        for (var i = 0; i < 50; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            if (!reference.IsAlive)
+            {
+                return true;
+            }
+
+            await Task.Delay(100);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// The channel in a popup: created, the document script, an evaluation and a ping; its window handle, which is 0
+    /// off-screen.
+    /// </summary>
+    private static async Task<(string State, bool Ok)> PopupStateAsync(TestChannel channel, CefBrowser popup, int mark)
+    {
+        var id = popup.Identifier;
+        var created = await channel.Log.WaitAsync(mark, e => e.Kind == "created" && e.Browser == id);
+        var fromScript = await channel.Log.WaitAsync(mark, e => e.Browser == id && e.Text == FromDocumentScript);
+        string state, ping;
+        using (var frame = popup.GetMainFrame() ?? throw new InvalidOperationException("The popup has no main frame"))
+        {
+            state = await EvaluateAsync(channel.EvaluateAsync(frame, "location.href + ' ' + (window.opener !== null) + ' ' + typeof smoke"));
+            ping = await PingAsync(channel, frame);
+        }
+
+        nint window;
+        using (var host = popup.GetHost())
+        {
+            window = host.WindowHandle;
+        }
+
+        return ($"window handle {window}, channel created {Seen(created)}, document script {Seen(fromScript)}, href, opener and typeof smoke: {state}, " +
+            $"ping: {ping}", window == 0 && created is not null && fromScript is not null && state == "\"about:blank true object\"" &&
+            ping.StartsWith("pong", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Closes a popup and disposes the reference; whether its OnBeforeClose came.
+    /// </summary>
+    private static async Task<bool> CloseAsync(CefBrowser popup, Func<bool> closed)
+    {
+        using (var host = popup.GetHost())
+        {
+            host.CloseBrowser(forceClose: true);
+        }
+
+        await WaitAsync(closed);
+        popup.Dispose();
+        return closed();
+    }
+
+    private static CefPopupRequest? Request(List<CefPopupRequest> requests, int index)
+    {
+        lock (requests)
+        {
+            return index < requests.Count ? requests[index] : null;
+        }
+    }
+
+    /// <summary>
+    /// The request of the opener page's window.open: about:blank in a 320 x 240 popup, from a click.
+    /// </summary>
+    private static bool IsWindowOpen(CefPopupRequest? request) =>
+        request is { TargetUrl: "about:blank", Disposition: CefWindowOpenDisposition.NewPopup, UserGesture: true, Features: { Width: 320, Height: 240 } };
+
+    private static string Describe(CefPopupRequest? request) => request is null ? "no request" :
+        $"{request.TargetUrl}, {request.Disposition}, user gesture {request.UserGesture}, size {request.Features.Width}x{request.Features.Height}";
+
+    private static async Task WaitAsync(Func<bool> condition)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!condition() && clock.Elapsed < Timeout)
+        {
+            await Task.Delay(20);
+        }
+    }
+
+    private static void Click(CefBrowser browser, int x, int y)
+    {
+        using var host = browser.GetHost();
+        var at = new CefMouseEvent(x, y);
+        host.SendMouseMoveEvent(at);
+        host.SendMouseClickEvent(at, CefMouseButtonType.Left, mouseUp: false);
+        host.SendMouseClickEvent(at, CefMouseButtonType.Left, mouseUp: true);
+    }
+
     private static async Task PopupsAsync(Options options, Report report)
     {
         // Every OnBeforePopup used to keep a reference to the client: a closed browser never let its client go
@@ -250,19 +416,7 @@ internal static class ChannelRun
             refused = run.Page.PopupsRefused;
         }
 
-        var released = false;
-        for (var i = 0; i < 50 && !released; i++)
-        {
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
-            released = !client.IsAlive;
-            if (!released)
-            {
-                await Task.Delay(100);
-            }
-        }
-
+        var released = await ReleasedAsync(client);
         report.Check($"{refused} popups refused; after the browser closed its client was released: {released}", refused >= 2 && released);
     }
 
@@ -294,18 +448,21 @@ internal static class ChannelRun
         }
     }
 
-    private static async Task<string> PingAsync(CefScriptChannel channel, BrowserRun run)
+    private static Task<string> PingAsync(CefScriptChannel channel, BrowserRun run)
+    {
+        using var frame = run.MainFrame;
+        return PingAsync(channel, frame);
+    }
+
+    /// <summary>
+    /// The frame is used before the first await only.
+    /// </summary>
+    private static async Task<string> PingAsync(CefScriptChannel channel, CefFrame frame)
     {
         var clock = Stopwatch.StartNew();
         try
         {
-            Task ping;
-            using (var frame = run.MainFrame)
-            {
-                ping = channel.PingAsync(frame);
-            }
-
-            await ping.WaitAsync(Timeout);
+            await channel.PingAsync(frame).WaitAsync(Timeout);
             return $"pong in {clock.ElapsedMilliseconds} ms";
         }
         catch (Exception ex) when (ex is CefScriptChannelException or TimeoutException)
@@ -319,7 +476,7 @@ internal static class ChannelRun
     /// <summary>
     /// A callback of the channel: created (with the page's title; the frame of an iframe), message or query.
     /// </summary>
-    private sealed record Entry(int Index, string Kind, string Text, bool Main, CefFrame? Frame);
+    private sealed record Entry(int Index, string Kind, string Text, bool Main, CefFrame? Frame, int Browser);
 
     /// <summary>
     /// The channel of a check: logs its callbacks and answers queries: "answer?" at once, "later" from another thread
@@ -330,13 +487,13 @@ internal static class ChannelRun
         public EventLog Log { get; } = new();
 
         protected override void OnChannelCreated(CefBrowser browser, CefFrame frame) =>
-            Log.Add("created", BrowserRun.Describe(frame.Url), frame.IsMain, frame.IsMain ? null : frame.Clone());
+            Log.Add("created", BrowserRun.Describe(frame.Url), frame.IsMain, frame.IsMain ? null : frame.Clone(), browser.Identifier);
 
-        protected override void OnMessage(CefBrowser browser, CefFrame frame, string json) => Log.Add("message", json, frame.IsMain, null);
+        protected override void OnMessage(CefBrowser browser, CefFrame frame, string json) => Log.Add("message", json, frame.IsMain, null, browser.Identifier);
 
         protected override void OnQuery(CefBrowser browser, CefFrame frame, string json, CefScriptQueryCallback callback)
         {
-            Log.Add("query", json, frame.IsMain, null);
+            Log.Add("query", json, frame.IsMain, null, browser.Identifier);
             switch (json)
             {
                 case "\"answer?\"":
@@ -376,13 +533,13 @@ internal static class ChannelRun
             }
         }
 
-        public void Add(string kind, string text, bool main, CefFrame? frame)
+        public void Add(string kind, string text, bool main, CefFrame? frame, int browser)
         {
-            Console.WriteLine($"    {kind}{(main ? string.Empty : " (iframe)")}: {text}");
+            Console.WriteLine($"    {kind} #{browser}{(main ? string.Empty : " (iframe)")}: {text}");
             TaskCompletionSource changed;
             lock (_lock)
             {
-                _entries.Add(new Entry(_entries.Count, kind, text, main, frame));
+                _entries.Add(new Entry(_entries.Count, kind, text, main, frame, browser));
                 changed = _changed;
                 _changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
             }

@@ -86,8 +86,9 @@ Rules of the road:
   JavaScript channel runs) to the CEF log as errors: the file of `CefSettings.LogFile`, which every process writes to.
 - **JavaScript.** `CefClient.ScriptChannel`, a subclass of `CefScriptChannel`, needs the `CefKit.Runtime` of the
   same release: its helper has CefKit's side of the channel in the render process (with an older one nothing answers).
-  - Its settings are read when a browser is created and copied into its popups. Every document of a covered frame
-    (the main frame; every frame with `Subframes`) gets CefKit's layer right after its commit, scripts or not.
+  - Its settings are read when a browser is created and copied into its popups (a popup that `OnBeforePopup` gives
+    a client of its own gets the channel of that client). Every document of a covered frame (the main frame; every
+    frame with `Subframes`) gets CefKit's layer right after its commit, scripts or not.
   - `EvaluateAsync` returns the completion value of a script as JSON (no `return` needed, a promise is awaited; the
     page's Content Security Policy does not apply), `PingAsync` is answered without JavaScript, `Post` goes to
     `channel.onmessage` of the page. Calls of a document whose frame goes away, or whose render process ends, end
@@ -112,6 +113,10 @@ Rules of the road:
     `CefRenderHandler.OnPopupSize`; the embedder draws them over the view. Input inside their rectangle goes to them.
   - Without a parent window CEF cannot show its context menu (it logs an error and cancels the menu): a
     `CefContextMenuHandler` clears the model. File dialogs: a `CefDialogHandler` answers them.
+- **Popups.** CEF makes a popup a top-level window, also for an off-screen opener. `CefLifeSpanHandler.OnBeforePopup`
+  with a `CefPopupRequest` keeps it off-screen (`WindowInfo = CefWindowInfo.Offscreen()`; its client, the opener's
+  unless `Client` gives another, needs a render handler), gives it settings of its own, or cancels it.
+  `no_javascript_access` is not offered: with CEF 156 a window of `window.open` with it set never loads.
 - **History.** `CefBrowser.GoBack` and `GoForward` step as the buttons of Chrome do: over the entries that a page
   left by itself, without a user gesture (a page that leads on during its load); `history.back()` of the page does
   not skip them. `CanGoBack` and `CanGoForward` are the flags of the last `CefLoadHandler.OnLoadingStateChange`, which
@@ -166,15 +171,17 @@ artifacts/bin/CefKit.Smoke/debug/CefKit.Smoke     # end-to-end check with a real
 
 The smoke check opens an animated page off-screen, counts frames, evaluates JavaScript through DevTools, crashes
 the render process and reloads, sends input to a page of its own (focus, cursors, a click, text, a key, a double
-click, a drag, the context menu, the list of a select element, a file dialog, the wheel), then closes and shuts
-down; `--shared-texture` (frames must be GPU textures), `--disable-gpu`, `--self-subprocess`, `--no-crash`,
-`--no-input`, `--seconds N` and `--switch name[=value]` vary it. `--windowed` (Windows)
-shows the page in a child window of a test window on the screen instead: window styles and bounds, frames and
-pixels, a new size, a crash and a kill of the render process, closing through `DoClose`, and that CEF neither
-activates the parent nor keeps the foreground, nor loses its GPU process. `--channel` checks the JavaScript channel
-instead, in four off-screen browsers: the document script, post, query and onmessage, evaluations and their
-errors, a ping, a navigation, a reload and a crash while a script runs, documents without scripts and under
-`script-src 'none'`, allowed origins, subframes, and refused popups that let their client go.
+click, a drag, the context menu, the list of a select element, a file dialog, the wheel), steps through the history
+of browsers of its own (back and forward, `pushState`, an entry a page adds by itself), finds an exception of a
+callback in the CEF log, then closes and shuts down; `--shared-texture` (frames must be GPU textures),
+`--disable-gpu`, `--self-subprocess`, `--no-crash`, `--no-input`, `--seconds N` and `--switch name[=value]` vary it.
+`--windowed` (Windows) shows the page in a child window of a test window on the screen instead: window styles and
+bounds, frames and pixels, a new size, a crash and a kill of the render process, closing through `DoClose`, and
+that CEF neither activates the parent nor keeps the foreground, nor loses its GPU process. `--channel` checks the
+JavaScript channel instead, in five off-screen browsers: the document script, post, query and onmessage,
+evaluations and their errors, a ping, a navigation, a reload and a crash while a script runs, documents without
+scripts and under `script-src 'none'`, allowed origins, subframes, off-screen popups with the opener's client and
+with one of their own, and refused popups that let their client go.
 
 Packages, and the same smoke check built from them as an application gets them:
 
