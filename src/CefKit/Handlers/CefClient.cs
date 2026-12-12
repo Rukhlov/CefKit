@@ -55,13 +55,14 @@ public class CefClient : CefHandler<cef_client_t>
     public CefDialogHandler? DialogHandler { get; set; }
 
     /// <summary>
-    /// Prototype of the JavaScript channel (ROADMAP item 9): the messages of its render process side (name, then
-    /// the arguments as text), on the UI thread. The frame is valid during the call only.
+    /// The JavaScript channel of the browsers of this client. Set it before creating them: its settings are read
+    /// when a browser is created; a channel set later only gets the messages of browsers created with one.
     /// </summary>
-    internal Action<CefBrowser, CefFrame, string, string[]>? ChannelMessage { get; set; }
+    public CefScriptChannel? ScriptChannel { get; set; }
 
     private protected override unsafe void Fill(cef_client_t* native)
     {
+        native->get_frame_handler = &GetFrameHandler;
         native->on_process_message_received = &ProcessMessageReceived;
         native->get_life_span_handler = &GetLifeSpanHandler;
         native->get_load_handler = &GetLoadHandler;
@@ -127,6 +128,13 @@ public class CefClient : CefHandler<cef_client_t>
     private static unsafe cef_dialog_handler_t* GetDialogHandler(cef_client_t* self) =>
         (cef_dialog_handler_t*)Get(self, static c => c.DialogHandler);
 
+    /// <summary>
+    /// The channel's frame events: a detached frame fails its calls. No handler without a channel.
+    /// </summary>
+    [UnmanagedCallersOnly]
+    private static unsafe cef_frame_handler_t* GetFrameHandler(cef_client_t* self) =>
+        (cef_frame_handler_t*)Get(self, static c => c.ScriptChannel is null ? null : ChannelFrameHandler.Instance);
+
     [UnmanagedCallersOnly]
     private static unsafe int ProcessMessageReceived(cef_client_t* self, cef_browser_t* browser, cef_frame_t* frame,
         cef_process_id_t sourceProcess, cef_process_message_t* message)
@@ -136,30 +144,8 @@ public class CefClient : CefHandler<cef_client_t>
             using var b = CefBrowser.From(browser);
             using var f = CefFrame.From(frame);
             using var m = Channel.CefProcessMessage.From(message);
-            var sink = FromNative<CefClient>(self).ChannelMessage;
-            if (b is null || f is null || m is null || sink is null)
-            {
-                return 0;
-            }
-
-            var name = m.Name;
-            if (!name.StartsWith("cefkit.", StringComparison.Ordinal))
-            {
-                return 0;
-            }
-
-            string[] texts;
-            using (var arguments = m.GetArgumentList())
-            {
-                texts = new string[arguments.Count];
-                for (var i = 0; i < texts.Length; i++)
-                {
-                    texts[i] = arguments.GetText(i);
-                }
-            }
-
-            sink(b, f, name, texts);
-            return 1;
+            var channel = FromNative<CefClient>(self).ScriptChannel;
+            return b is not null && f is not null && m is not null && channel is not null && channel.OnProcessMessage(b, f, m) ? 1 : 0;
         }
         catch (Exception ex)
         {

@@ -7,10 +7,12 @@ Windows and Linux x64.
   enum and function, with function pointers instead of delegates. The CEF API version is pinned.
 - **Thin managed layer.** Browsers in child windows or off-screen (CPU frames, D3D11 shared textures on Windows,
   dma-buf planes on Linux), mouse, keyboard and text input, the common handlers (popup widgets, cursors, context
-  menus and file dialogs among them), request contexts, CEF threads, and JavaScript evaluation through the DevTools
-  protocol, with no code in the render process.
+  menus and file dialogs among them), request contexts, CEF threads, a JavaScript channel to the pages
+  (`CefScriptChannel`: evaluation, messages and queries both ways, a ping; without DevTools and without code of the
+  application in the render process), and the DevTools protocol.
 - **Native sub-process.** CEF sub-processes run `cefkit-helper`, a NativeAOT executable: no .NET runtime start-up in
-  every renderer, GPU and utility process.
+  every renderer, GPU and utility process. In render processes it runs CefKit's side of the JavaScript channel, so
+  the channel needs the runtime package of the same release.
 - **No C++/CLI, no wrapper DLL.** Plain P/Invoke into libcef; the library is AOT-compatible.
 
 CEF itself comes with a runtime package for the target: `CefKit.Runtime.win-x64` or `CefKit.Runtime.linux-x64`.

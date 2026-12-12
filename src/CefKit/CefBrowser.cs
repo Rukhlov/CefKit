@@ -199,9 +199,11 @@ public sealed unsafe class CefFrame : CefObject
     public CefFrame Clone() => new((cef_frame_t*)AddRefNative());
 
     /// <summary>
-    /// Globally unique identifier of the frame; empty while the frame does not exist yet.
+    /// Globally unique identifier of the frame object: the id of its render process host and the frame token. A new
+    /// document can come with a new frame object, and so with a new identifier (always across origins and after a
+    /// crash). Empty while the frame does not exist yet.
     /// </summary>
-    internal string Identifier
+    public string Identifier
     {
         get
         {

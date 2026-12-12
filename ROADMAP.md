@@ -216,8 +216,9 @@ findings that the code does not show are recorded here as well.
 9. **A JavaScript channel without DevTools**: a function for pages, process messages and script results, so that an
    embedder needs neither DevTools nor code of its own in the render process. Asked for by an embedder on 2026-12-12
    (its web pages check for hangs, wait for a paint, evaluate scripts and run a script before the page's own, all
-   through DevTools now). In progress: the prototype is done and the public API decided (below); the channel itself
-   is next. The design below was checked on 2026-12-12 against the sources of CEF branch 8078, of CefSharp's master
+   through DevTools now). Implemented on 2026-12-13 on the branch `js-channel-prototype` with the decided API (see
+   Implementation below); left: the log through `cef_log`, a popup with the channel, and the release with items 8
+   and 10. The design below was checked on 2026-12-12 against the sources of CEF branch 8078, of CefSharp's master
    and of CEF's `CefMessageRouter`.
    - Why: DevTools is a debugger's protocol. With `Runtime.enable` a session keeps the arguments of every `console.*`
      call while the document lives (a page that logs for weeks grows without end; whether releasing the `console`
@@ -334,6 +335,31 @@ findings that the code does not show are recorded here as well.
        layer; the prototype's `CefClient.ChannelMessage` and `InternalsVisibleTo` for the smoke check go. Frame
        lookup (`get_frame_by_identifier`, `get_frame_by_name`, `get_frame_names` of `cef_browser_t`) when an embedder
        needs it: the callbacks bring their frames.
+   - Implementation, 2026-12-13: `CefScriptChannel` and `CefScriptQueryCallback` (`src/CefKit/CefScriptChannel.cs`),
+     in `src/CefKit/Channel/` the render process side (`RenderProcessSide`), the protocol with the layer
+     (`ChannelProtocol`), the calls that wait (`ChannelCalls`) and the wrappers; 26 unit tests
+     (`CefScriptChannelTests`). The smoke check `--channel` (`ChannelRun`, four off-screen browsers: the document
+     script, post, query and onmessage, evaluations and their errors, a ping, a navigation, a reload and a crash
+     while a script runs, documents without scripts and under `script-src 'none'`, allowed origins, subframes,
+     refused popups) passes on Windows and in WSL (Ubuntu 24.04), with the NativeAOT helper and with
+     `--self-subprocess`; the regular smoke check passes too, and CI runs `--channel` on both systems.
+     - Found: `OnBeforePopup` kept the reference to the client that CEF passes with it, in every CefKit version so
+       far: a browser that refused popups never let its client go (five refused popups, six references). It releases
+       those of the client and of `extra_info` now, as `libcef_dll/cpptoc/life_span_handler_cpptoc.cc` does; a unit
+       test and the smoke check (the client of a closed browser is collected; without the fix it is not) cover it.
+     - Found: CEF's V8 wrapper has no type for a BigInt or a Symbol (`CefV8ValueImpl::InitFromV8Value`), so such a
+       completion value cannot reach the layer: `EvaluateAsync` throws `CefScriptException` for it, a Symbol
+       included (undefined would be its JSON).
+     - Seen: a crash and a navigation between `data:` pages detach the frame (`OnFrameDetached` fails its calls); a
+       reload keeps the frame object and releases the context (the render process side answers what was pending).
+       Under `script-src 'none'` the page's own `eval()` throws EvalError while the document script and the
+       evaluations of the channel run. Exceptions of evaluated scripts do not show in the page's console.
+     - Not as decided: a runtime without the channel (an older CefKit.Runtime) answers nothing, so its calls end only
+       with their cancellation, and `OnChannelCreated` never comes; a render process of another protocol version
+       is reported through `CefRuntime.CallbackException`, and its calls fail at once.
+     - Popups: `OnBeforePopup` gives an allowed popup the opener's channel, but not checked: CEF makes the popup of
+       an off-screen browser a window (`SetAsPopup` in `CefBrowserCreateParams::InitWindowInfo`), and CefKit's
+       `OnBeforePopup` does not give the window info to the embedder yet.
    - Work, by an estimate on 2026-12-12 (the managed layer is about 4,400 lines, the helper 25):
      - a prototype first, half a day — done (above);
      - wrappers (the prototype has the process message, list and dictionary values, `extra_info` in `CreateBrowser`,
@@ -353,7 +379,8 @@ findings that the code does not show are recorded here as well.
        Windows and Linux in CI; 1–1.5 days;
      - the release: a CefKit version and the 156.0.30.1 runtime on both RIDs; a few hours, mostly waiting.
 
-     About 4–5 days left after the prototype, then the embedder's side (1–1.5 days).
+     About 4–5 days left after the prototype, then the embedder's side (1–1.5 days). Done on 2026-12-13: the
+     wrappers, the channel and the checks; left: `cef_log` and the release.
    - Unknowns:
      - Answered by the prototype: callbacks out of V8 into managed code work in the NativeAOT helper and in a .NET
        executable, on Windows and Linux, as they do in CefSharp (Windows) and OutSystems CefGlue
@@ -361,15 +388,15 @@ findings that the code does not show are recorded here as well.
      - V8 values and contexts are valid on the render thread only and until `OnContextReleased`; a mistake there
        crashes the render process. Re-entrance: leaving a context runs microtasks, and `GetV8Context()` can create a
        context and call `OnContextCreated` from inside a handler.
-     - `Eval` runs with a verbose `TryCatch`: whether the exceptions of the embedder's scripts show in the page's
-       console.
+     - Answered by the checks: `Eval` runs with a verbose `TryCatch`, yet the exceptions of evaluated scripts do not
+       show in the page's console (`OnConsoleMessage` sees none).
      - The zygote (item 2): the render process side assumes sub-processes started without it, the default (CefGlue
        adds `--no-zygote` on Linux as well). A zygote forks render processes from a process where the .NET runtime
        already runs, and .NET does not support a fork without exec.
      - Answered: the PDF viewer gets no channel. CEF creates no browser in the render process for excluded content
        (Chrome UI, the PDF renderer and extension, print preview), so `OnContextCreated` does not come there.
-   - The README and `src/CefKit/PACKAGE.md` say "with no code in the render process", and a comment in
-     `src/CefKit.Helper/CefKit.Helper.csproj` "no managed code after CEF takes over": both change.
+   - The README, `src/CefKit/PACKAGE.md` and the comment in `src/CefKit.Helper/CefKit.Helper.csproj` describe the
+     channel now (no longer "with no code in the render process").
 10. **The helper in process lists**, in the release of item 9 (decided on 2026-12-12); the file keeps its name. In
     the 156.0.15.2 runtime the version resource of `cefkit-helper.exe` has `FileDescription` "cefkit-helper", by
     default from the assembly name, and that is what the Processes tab of the Windows Task Manager shows for every

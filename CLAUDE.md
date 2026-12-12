@@ -25,14 +25,17 @@ State and the work that is left: `ROADMAP.md`. Keep it current when a step is do
 - `src/CefKit/` — `CefRuntime` (load, API check, helper path, initialize, threads; on Linux it puts back the signal
   dispositions Chromium replaces during the initialization, `Native/SignalDispositions.cs`), `CefHandler`
   (.NET-implemented CEF interfaces: native struct with reference count), `CefObject` (CEF-implemented objects: one
-  owned reference), handlers in `Handlers/`, `CefDevToolsClient`. `PACKAGE.md` — the package readme.
+  owned reference), handlers in `Handlers/`, `CefDevToolsClient`, `CefScriptChannel` (the JavaScript channel, its
+  browser side; `Channel/`: the render process side that every `CefApp` gives CEF, the protocol with the JavaScript
+  layer sent in `extra_info`, the calls that wait for a render process, internal V8 and value wrappers).
+  `PACKAGE.md` — the package readme.
 - `src/CefKit.Runtime/` — project of the runtime packages (not in `CefKit.slnx`, packed by `eng/pack.ps1`) and
   `build/CefKit.Runtime.<rid>.targets`: `runtime/**` of the package next to the output and publish directory for
   that RID, or for a RID-less build on that OS; opt-out `CefKitCopyRuntime=false`; chmod of the helper on Linux.
 - `samples/CefKit.Smoke` — end-to-end check with a real CEF: off-screen (`SmokeRun`, with input on a page of its own:
   `InputRun`), or on Windows in a child window of a test window (`--windowed`: `WindowedRun`, `TestWindow`, which
-  also hands back a foreground Chromium takes); on Linux also the signal handlers of .NET after the initialization
-  (`SignalCheck`);
+  also hands back a foreground Chromium takes), or the JavaScript channel in off-screen browsers (`--channel`:
+  `ChannelRun`); on Linux also the signal handlers of .NET after the initialization (`SignalCheck`);
   `samples/CefKit.Smoke.Packages` — the same sources built from `nupkgs/` (own packages folder
   `artifacts/package-smoke/packages`, emptied of CefKit by `pack.ps1`; `-p:CefKitSource=true` — CefKit from the
   sources, the runtime from its package).
@@ -44,7 +47,7 @@ State and the work that is left: `ROADMAP.md`. Keep it current when a step is do
 pwsh eng/fetch-cef.ps1; pwsh eng/publish-helper.ps1
 dotnet build CefKit.slnx
 dotnet test tests/CefKit.Tests
-artifacts/bin/CefKit.Smoke/debug/CefKit.Smoke(.exe) [--shared-texture] [--self-subprocess] [--disable-gpu] [--windowed]
+artifacts/bin/CefKit.Smoke/debug/CefKit.Smoke(.exe) [--shared-texture] [--self-subprocess] [--disable-gpu] [--windowed] [--channel]
 pwsh eng/pack.ps1; dotnet build samples/CefKit.Smoke.Packages -c Release
 artifacts/bin/CefKit.Smoke.Packages/release/CefKit.Smoke(.exe)
 ```

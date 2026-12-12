@@ -68,6 +68,19 @@ jobs:
         shell: bash
         run: bash eng/ci-smoke.sh artifacts/bin/CefKit.Smoke/release xvfb-run -a
 
+      # The JavaScript channel: CefKit's code in the render process of the helper
+      - name: Channel check
+        shell: bash
+        env:
+          SMOKE_NAME: Channel check
+          SMOKE_ARGS: --channel
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            bash eng/ci-smoke.sh artifacts/bin/CefKit.Smoke/release xvfb-run -a
+          else
+            bash eng/ci-smoke.sh artifacts/bin/CefKit.Smoke/release
+          fi
+
       # CefKit and CefKit.Runtime.<rid> of this OS into nupkgs/, then the smoke check built from them as an
       # application gets them
       - name: Pack

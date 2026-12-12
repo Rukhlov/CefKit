@@ -8,10 +8,12 @@ Windows and Linux x64.
   The CEF API version is pinned, so libcef patch updates need no regeneration.
 - **Thin managed layer.** Browsers in child windows or off-screen (CPU frames, D3D11 shared textures on Windows,
   dma-buf planes on Linux), mouse, keyboard and text input, the common handlers (popup widgets, cursors, context
-  menus and file dialogs among them), request contexts, CEF threads, and JavaScript evaluation through the DevTools
-  protocol, with no code in the render process.
+  menus and file dialogs among them), request contexts, CEF threads, a JavaScript channel to the pages
+  (evaluation, messages and queries both ways, a ping; without DevTools and without code of the application in the
+  render process), and the DevTools protocol.
 - **Native sub-process.** CEF sub-processes run `cefkit-helper`, a NativeAOT executable: no .NET runtime start-up in
-  every renderer, GPU and utility process, and a crashed renderer is reported in milliseconds.
+  every renderer, GPU and utility process, and a crashed renderer is reported in milliseconds. In render processes
+  it runs CefKit's side of the JavaScript channel.
 - **No C++/CLI, no wrapper DLL.** Plain P/Invoke into libcef; the library is AOT-compatible.
 
 Status: early. The API covers what an embedder of off-screen and windowed pages needs and grows on demand; the
@@ -54,12 +56,21 @@ var settings = new CefSettings
 };
 CefRuntime.Initialize(settings);
 
-var client = new CefClient { RenderHandler = new MyRenderHandler(), LifeSpanHandler = new MyLifeSpanHandler() };
+// MyChannel : CefScriptChannel gets channel.post of the pages in OnMessage
+var channel = new MyChannel { DocumentScript = "window.close = () => channel.post({ close: true });" };
+var client = new CefClient
+{
+    RenderHandler = new MyRenderHandler(),
+    LifeSpanHandler = new MyLifeSpanHandler(),
+    ScriptChannel = channel,
+};
 CefBrowserHost.CreateBrowser(CefWindowInfo.Offscreen(sharedTexture: true), client, "https://duckduckgo.com");
 
 // ... once MyLifeSpanHandler.OnAfterCreated gave you a browser (keep browser.Clone()):
-using var devTools = await CefDevToolsClient.CreateAsync(browser);
-var title = await devTools.EvaluateAsync("document.title");
+using (var frame = browser.GetMainFrame()!)
+{
+    var title = await channel.EvaluateAsync(frame, "document.title");   // a JsonElement; promises are awaited
+}
 
 // close the browsers, dispose CefKit objects, then from the thread that called Initialize:
 CefRuntime.Shutdown();
@@ -72,6 +83,18 @@ Rules of the road:
 - **Threads.** Handlers run on CEF threads, mostly the UI thread (`CefThreadId.UI`). `CefRuntime.PostTask` and
   `CefRuntime.InvokeAsync` run code there. Exceptions in handlers never reach CEF: they go to
   `CefRuntime.CallbackException`.
+- **JavaScript.** `CefClient.ScriptChannel`, a subclass of `CefScriptChannel`, needs the `CefKit.Runtime` of the
+  same release: its helper has CefKit's side of the channel in the render process (with an older one nothing answers).
+  - Its settings are read when a browser is created and copied into its popups. Every document of a covered frame
+    (the main frame; every frame with `Subframes`) gets CefKit's layer right after its commit, scripts or not.
+  - `EvaluateAsync` returns the completion value of a script as JSON (no `return` needed, a promise is awaited; the
+    page's Content Security Policy does not apply), `PingAsync` is answered without JavaScript, `Post` goes to
+    `channel.onmessage` of the page. Calls of a document whose frame goes away, or whose render process ends, end
+    with `CefScriptChannelException`. Before the first commit of a browser, and after a crash until the next one,
+    CEF holds requests back.
+  - The page gets the channel only where its origin is in `AllowedOrigins` (empty: any): `DocumentScript` runs
+    before the page's scripts with `channel` as its argument; `channel.post(value)` comes to `OnMessage`,
+    `channel.query(value)` to `OnQuery`; `GlobalName` shows the channel to page scripts too.
 - **Command line.** Chromium switches go in `CefApp.OnBeforeCommandLineProcessing`. The browser process command
   line has CEF's switches there already, among them `--disable-features` with the features CEF turns off:
   `AppendSwitch` replaces a value (the last one counts), `AppendToListSwitch` adds to such a list.
@@ -140,7 +163,10 @@ down; `--shared-texture` (frames must be GPU textures), `--disable-gpu`, `--self
 `--no-input`, `--seconds N` and `--switch name[=value]` vary it. `--windowed` (Windows)
 shows the page in a child window of a test window on the screen instead: window styles and bounds, frames and
 pixels, a new size, a crash and a kill of the render process, closing through `DoClose`, and that CEF neither
-activates the parent nor keeps the foreground, nor loses its GPU process.
+activates the parent nor keeps the foreground, nor loses its GPU process. `--channel` checks the JavaScript channel
+instead, in four off-screen browsers: the document script, post, query and onmessage, evaluations and their
+errors, a ping, a navigation, a reload and a crash while a script runs, documents without scripts and under
+`script-src 'none'`, allowed origins, subframes, and refused popups that let their client go.
 
 Packages, and the same smoke check built from them as an application gets them:
 

@@ -48,17 +48,42 @@ public class CefLifeSpanHandler : CefHandler<cef_life_span_handler_t>
         cef_popup_features_t* features, void* windowInfo, cef_client_t** client, cef_browser_settings_t* settings,
         cef_dictionary_value_t** extraInfo, int* noJavascriptAccess)
     {
+        // The client (the opener's, which stays) and extra_info come with references of their own that the receiver
+        // releases, as libcef_dll/cpptoc/life_span_handler_cpptoc.cc does
+        var openerClient = client == null ? null : *client;
+        var givenExtraInfo = extraInfo == null ? null : *extraInfo;
         try
         {
             using var b = CefBrowser.From(browser);
             using var f = CefFrame.From(frame);
-            return b is not null && f is not null && FromNative<CefLifeSpanHandler>(self).OnBeforePopup(b, f,
-                CefStrings.Read(targetUrl) ?? string.Empty, CefStrings.Read(targetFrameName) ?? string.Empty, userGesture != 0) ? 1 : 0;
+            var cancel = b is null || f is null || FromNative<CefLifeSpanHandler>(self).OnBeforePopup(b, f,
+                CefStrings.Read(targetUrl) ?? string.Empty, CefStrings.Read(targetFrameName) ?? string.Empty, userGesture != 0);
+
+            // CEF gives a popup an empty extra_info: it gets the settings of the opener's JavaScript channel
+            if (!cancel && extraInfo != null && openerClient != null && FromNative<CefClient>(openerClient).ScriptChannel is { } channel)
+            {
+                using var info = channel.CreateExtraInfo();
+                *extraInfo = (cef_dictionary_value_t*)info.AddRefNative();
+            }
+
+            return cancel ? 1 : 0;
         }
         catch (Exception ex)
         {
             CefRuntime.ReportCallbackException(ex);
             return 1;
+        }
+        finally
+        {
+            if (openerClient != null)
+            {
+                openerClient->@base.release(&openerClient->@base);
+            }
+
+            if (givenExtraInfo != null)
+            {
+                givenExtraInfo->@base.release(&givenExtraInfo->@base);
+            }
         }
     }
 

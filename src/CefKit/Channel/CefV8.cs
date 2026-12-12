@@ -63,6 +63,55 @@ internal sealed unsafe class CefV8Context : CefObject
         return self->is_same(self, (cef_v8_context_t*)other.AddRefNative()) != 0;
     }
 
+    /// <summary>
+    /// Runs a script in the context as a classic script: the result is its completion value. CEF compiles it as an
+    /// internal script, so the page's Content Security Policy does not apply. Returns false with the text of the
+    /// exception when the script threw, or with null when script cannot run now.
+    /// </summary>
+    public bool Eval(string code, string scriptUrl, out CefV8Value? result, out string? exception)
+    {
+        var self = Self;
+        cef_v8_value_t* value = null;
+        cef_v8_exception_t* error = null;
+        int ok;
+        fixed (char* codeChars = code)
+        fixed (char* urlChars = scriptUrl)
+        {
+            var codeValue = CefStrings.View(codeChars, code);
+            var urlValue = CefStrings.View(urlChars, scriptUrl);
+            ok = self->eval(self, &codeValue, &urlValue, 1, &value, &error);
+        }
+
+        result = CefV8Value.From(value);
+        exception = ReadException(error);
+        return ok != 0 && result is not null;
+    }
+
+    /// <summary>
+    /// Another reference to the same context, valid until OnContextReleased.
+    /// </summary>
+    public CefV8Context Clone() => new((cef_v8_context_t*)AddRefNative());
+
+    /// <summary>
+    /// The message of an exception that CEF returned, and its release.
+    /// </summary>
+    internal static string? ReadException(cef_v8_exception_t* exception)
+    {
+        if (exception == null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return CefStrings.ReadUserFree(exception->get_message(exception)) ?? string.Empty;
+        }
+        finally
+        {
+            exception->@base.release(&exception->@base);
+        }
+    }
+
     internal static CefV8Context? From(cef_v8_context_t* ptr) => ptr == null ? null : new CefV8Context(ptr);
 }
 
@@ -88,7 +137,112 @@ internal sealed unsafe class CefV8Value : CefObject
         }
     }
 
+    /// <summary>
+    /// The value is a number (int, uint or double in CEF's terms).
+    /// </summary>
+    public bool IsNumber
+    {
+        get
+        {
+            var self = Self;
+            return self->is_int(self) != 0 || self->is_uint(self) != 0 || self->is_double(self) != 0;
+        }
+    }
+
+    /// <summary>
+    /// CEF can hand the value back to V8: false for a BigInt or a Symbol, which CEF's wrapper has no type for.
+    /// </summary>
+    public bool IsRepresentable
+    {
+        get
+        {
+            var self = Self;
+            return self->is_undefined(self) != 0 || self->is_null(self) != 0 || self->is_bool(self) != 0 || self->is_int(self) != 0 ||
+                self->is_uint(self) != 0 || self->is_double(self) != 0 || self->is_date(self) != 0 || self->is_string(self) != 0 ||
+                self->is_object(self) != 0;
+        }
+    }
+
+    /// <summary>
+    /// The value is a boolean.
+    /// </summary>
+    public bool IsBool
+    {
+        get
+        {
+            var self = Self;
+            return self->is_bool(self) != 0;
+        }
+    }
+
     private cef_v8_value_t* Self => (cef_v8_value_t*)NativePtr;
+
+    /// <summary>
+    /// A new integer value.
+    /// </summary>
+    public static CefV8Value CreateInt(int value) =>
+        From(Methods.cef_v8_value_create_int(value)) ?? throw new InvalidOperationException("cef_v8_value_create_int returned null");
+
+    /// <summary>
+    /// A new boolean value.
+    /// </summary>
+    public static CefV8Value CreateBool(bool value) =>
+        From(Methods.cef_v8_value_create_bool(value ? 1 : 0)) ?? throw new InvalidOperationException("cef_v8_value_create_bool returned null");
+
+    /// <summary>
+    /// The null value.
+    /// </summary>
+    public static CefV8Value CreateNull() =>
+        From(Methods.cef_v8_value_create_null()) ?? throw new InvalidOperationException("cef_v8_value_create_null returned null");
+
+    /// <summary>
+    /// A number as an integer: a whole number in range as it is, anything else 0.
+    /// </summary>
+    public int GetInt()
+    {
+        var self = Self;
+        if (self->is_int(self) != 0)
+        {
+            return self->get_int_value(self);
+        }
+
+        var value = self->get_double_value(self);
+        return value is >= int.MinValue and <= int.MaxValue && Math.Floor(value) == value ? (int)value : 0;
+    }
+
+    /// <summary>
+    /// The boolean of a boolean value.
+    /// </summary>
+    public bool GetBool()
+    {
+        var self = Self;
+        return self->get_bool_value(self) != 0;
+    }
+
+    /// <summary>
+    /// Calls a function value in a context. Returns its result, or null with the text of the exception it threw
+    /// (null as well when it could not be called).
+    /// </summary>
+    public CefV8Value? Call(CefV8Context context, ReadOnlySpan<CefV8Value> arguments, out string? exception)
+    {
+        var self = Self;
+        var values = stackalloc cef_v8_value_t*[Math.Max(arguments.Length, 1)];
+        for (var i = 0; i < arguments.Length; i++)
+        {
+            // CEF takes ownership of a reference to every argument, and to the context
+            values[i] = (cef_v8_value_t*)arguments[i].AddRefNative();
+        }
+
+        var result = From(self->execute_function_with_context(self, (cef_v8_context_t*)context.AddRefNative(), null, (nuint)arguments.Length, values));
+        exception = null;
+        if (self->has_exception(self) != 0)
+        {
+            exception = CefV8Context.ReadException(self->get_exception(self)) ?? string.Empty;
+            self->clear_exception(self);
+        }
+
+        return result;
+    }
 
     /// <summary>
     /// A new string value.
@@ -118,6 +272,11 @@ internal sealed unsafe class CefV8Value : CefObject
                 ?? throw new InvalidOperationException("cef_v8_value_create_function returned null: no context entered");
         }
     }
+
+    /// <summary>
+    /// Another reference to the same value.
+    /// </summary>
+    public CefV8Value Clone() => new((cef_v8_value_t*)AddRefNative());
 
     /// <summary>
     /// The string of a string value.

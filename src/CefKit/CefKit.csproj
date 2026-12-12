@@ -18,8 +18,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="CefKit.Tests" />
-    <!-- Prototype of the JavaScript channel: the smoke check drives it through internal members -->
-    <InternalsVisibleTo Include="CefKit.Smoke" />
   </ItemGroup>
 
   <ItemGroup>

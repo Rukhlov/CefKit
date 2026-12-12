@@ -63,19 +63,14 @@ public sealed unsafe class CefBrowserHost : CefObject
     /// Returns false if the request failed.
     /// </summary>
     public static bool CreateBrowser(CefWindowInfo windowInfo, CefClient client, string url,
-        CefBrowserSettings? settings = null, CefRequestContext? requestContext = null) =>
-        CreateBrowser(windowInfo, client, url, settings, requestContext, extraInfo: null);
-
-    /// <summary>
-    /// <see cref="CreateBrowser(CefWindowInfo, CefClient, string, CefBrowserSettings?, CefRequestContext?)"/> with
-    /// extra_info for the render process side (OnBrowserCreated): the prototype of the JavaScript channel.
-    /// </summary>
-    internal static bool CreateBrowser(CefWindowInfo windowInfo, CefClient client, string url,
-        CefBrowserSettings? settings, CefRequestContext? requestContext, Channel.CefDictionaryValue? extraInfo)
+        CefBrowserSettings? settings = null, CefRequestContext? requestContext = null)
     {
         ArgumentNullException.ThrowIfNull(windowInfo);
         ArgumentNullException.ThrowIfNull(client);
         ArgumentNullException.ThrowIfNull(url);
+
+        // The settings of the client's JavaScript channel go to the render process side (OnBrowserCreated)
+        using var extraInfo = client.ScriptChannel?.CreateExtraInfo();
         var info = windowInfo.ToNative();
         var nativeSettings = default(cef_browser_settings_t);
         try

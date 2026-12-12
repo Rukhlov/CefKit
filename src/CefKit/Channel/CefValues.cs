@@ -179,6 +179,34 @@ internal sealed unsafe class CefDictionaryValue : CefObject
     }
 
     /// <summary>
+    /// The string for a key, empty when there is none.
+    /// </summary>
+    public string GetString(string key)
+    {
+        var self = Self;
+        fixed (char* chars = key)
+        {
+            var native = CefStrings.View(chars, key);
+            return CefStrings.ReadUserFree(self->get_string(self, &native)) ?? string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// Sets a string for a key.
+    /// </summary>
+    public void SetString(string key, string value)
+    {
+        var self = Self;
+        fixed (char* keyChars = key)
+        fixed (char* valueChars = value)
+        {
+            var nativeKey = CefStrings.View(keyChars, key);
+            var nativeValue = CefStrings.View(valueChars, value);
+            self->set_string(self, &nativeKey, &nativeValue);
+        }
+    }
+
+    /// <summary>
     /// Sets an integer for a key.
     /// </summary>
     public void SetInt(string key, int value)

@@ -108,6 +108,7 @@ internal sealed class SmokePage
     private readonly bool _windowed;
     private int _cpuFrames;
     private int _gpuFrames;
+    private int _popupsRefused;
     private TaskCompletionSource _loaded = NewSignal();
     private TaskCompletionSource<CefTerminationStatus> _terminated = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -169,6 +170,11 @@ internal sealed class SmokePage
     /// </summary>
     public int GpuFrames => Volatile.Read(ref _gpuFrames);
 
+    /// <summary>
+    /// Popups the page asked for: all refused.
+    /// </summary>
+    public int PopupsRefused => Volatile.Read(ref _popupsRefused);
+
     public string PaintKind { get; private set; } = "no paints";
 
     public string PaintSize { get; private set; } = string.Empty;
@@ -189,7 +195,11 @@ internal sealed class SmokePage
 
     private sealed class LifeSpanHandler(SmokePage page) : CefLifeSpanHandler
     {
-        protected override bool OnBeforePopup(CefBrowser browser, CefFrame frame, string targetUrl, string targetFrameName, bool userGesture) => true;
+        protected override bool OnBeforePopup(CefBrowser browser, CefFrame frame, string targetUrl, string targetFrameName, bool userGesture)
+        {
+            Interlocked.Increment(ref page._popupsRefused);
+            return true;
+        }
 
         protected override void OnAfterCreated(CefBrowser browser)
         {

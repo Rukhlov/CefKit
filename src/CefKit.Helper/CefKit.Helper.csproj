@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- CEF sub-process executable (renderer, GPU, utility) as a NativeAOT binary: no .NET runtime start-up and no
-       managed code after CEF takes over. Published per RID by eng/publish-helper.ps1. -->
+  <!-- CEF sub-process executable (renderer, GPU, utility) as a NativeAOT binary: no .NET runtime start-up. After CEF
+       takes over, managed code runs only in render processes: CefKit's side of the JavaScript channel. Published per
+       RID by eng/publish-helper.ps1. -->
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
