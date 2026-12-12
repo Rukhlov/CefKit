@@ -54,8 +54,15 @@ public class CefClient : CefHandler<cef_client_t>
     /// </summary>
     public CefDialogHandler? DialogHandler { get; set; }
 
+    /// <summary>
+    /// Prototype of the JavaScript channel (ROADMAP item 9): the messages of its render process side (name, then
+    /// the arguments as text), on the UI thread. The frame is valid during the call only.
+    /// </summary>
+    internal Action<CefBrowser, CefFrame, string, string[]>? ChannelMessage { get; set; }
+
     private protected override unsafe void Fill(cef_client_t* native)
     {
+        native->on_process_message_received = &ProcessMessageReceived;
         native->get_life_span_handler = &GetLifeSpanHandler;
         native->get_load_handler = &GetLoadHandler;
         native->get_display_handler = &GetDisplayHandler;
@@ -119,4 +126,45 @@ public class CefClient : CefHandler<cef_client_t>
     [UnmanagedCallersOnly]
     private static unsafe cef_dialog_handler_t* GetDialogHandler(cef_client_t* self) =>
         (cef_dialog_handler_t*)Get(self, static c => c.DialogHandler);
+
+    [UnmanagedCallersOnly]
+    private static unsafe int ProcessMessageReceived(cef_client_t* self, cef_browser_t* browser, cef_frame_t* frame,
+        cef_process_id_t sourceProcess, cef_process_message_t* message)
+    {
+        try
+        {
+            using var b = CefBrowser.From(browser);
+            using var f = CefFrame.From(frame);
+            using var m = Channel.CefProcessMessage.From(message);
+            var sink = FromNative<CefClient>(self).ChannelMessage;
+            if (b is null || f is null || m is null || sink is null)
+            {
+                return 0;
+            }
+
+            var name = m.Name;
+            if (!name.StartsWith("cefkit.", StringComparison.Ordinal))
+            {
+                return 0;
+            }
+
+            string[] texts;
+            using (var arguments = m.GetArgumentList())
+            {
+                texts = new string[arguments.Count];
+                for (var i = 0; i < texts.Length; i++)
+                {
+                    texts[i] = arguments.GetText(i);
+                }
+            }
+
+            sink(b, f, name, texts);
+            return 1;
+        }
+        catch (Exception ex)
+        {
+            CefRuntime.ReportCallbackException(ex);
+            return 0;
+        }
+    }
 }

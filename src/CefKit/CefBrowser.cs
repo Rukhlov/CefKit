@@ -198,5 +198,38 @@ public sealed unsafe class CefFrame : CefObject
     /// </summary>
     public CefFrame Clone() => new((cef_frame_t*)AddRefNative());
 
+    /// <summary>
+    /// Globally unique identifier of the frame; empty while the frame does not exist yet.
+    /// </summary>
+    internal string Identifier
+    {
+        get
+        {
+            var self = Self;
+            return Native.CefStrings.ReadUserFree(self->get_identifier(self)) ?? string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// Render process: the main world context of the document, created now if it does not exist yet (which calls
+    /// OnContextCreated before this returns).
+    /// </summary>
+    internal Channel.CefV8Context? GetV8Context()
+    {
+        var self = Self;
+        return Channel.CefV8Context.From(self->get_v8_context(self));
+    }
+
+    /// <summary>
+    /// Sends a message to the process at the other end of the frame; the message is invalid afterwards.
+    /// </summary>
+    internal void SendProcessMessage(cef_process_id_t target, Channel.CefProcessMessage message)
+    {
+        var self = Self;
+
+        // CEF takes ownership of the reference to the message
+        self->send_process_message(self, target, (cef_process_message_t*)message.AddRefNative());
+    }
+
     internal static CefFrame? From(cef_frame_t* ptr) => ptr == null ? null : new CefFrame(ptr);
 }

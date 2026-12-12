@@ -5,9 +5,10 @@
 // (see WindowedRun); --shared-texture does not apply to it, nor the input checks.
 // On Linux also the signal handlers of the .NET runtime after the initialization (see SignalCheck);
 // --keep-cef-signals leaves the handlers Chromium installed, to see what breaks without CefKit putting them back.
+// --channel: the prototype of the JavaScript channel without DevTools instead (see ChannelRun).
 //
 //   CefKit.Smoke [--seconds 3] [--width 800 --height 600] [--shared-texture] [--disable-gpu] [--no-crash] [--no-input]
-//                [--self-subprocess] [--keep-log] [--windowed] [--keep-cef-signals] [--url <url>]
+//                [--self-subprocess] [--keep-log] [--windowed] [--keep-cef-signals] [--channel] [--url <url>]
 //                [--switch name[=value]]...
 using System.Diagnostics;
 using CefKit;
@@ -70,7 +71,9 @@ if (OperatingSystem.IsLinux())
 }
 
 // CEF must be shut down from the thread that initialized it: the checks run asynchronously, this thread waits
-(options.Windowed ? WindowedRun.RunAsync(options, report, settings.LogFile) : SmokeRun.RunAsync(options, report)).GetAwaiter().GetResult();
+(options.Windowed ? WindowedRun.RunAsync(options, report, settings.LogFile)
+    : options.Channel ? ChannelRun.RunAsync(options, report)
+    : SmokeRun.RunAsync(options, report)).GetAwaiter().GetResult();
 if (OperatingSystem.IsLinux())
 {
     signals?.Finish(report);

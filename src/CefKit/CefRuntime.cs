@@ -127,9 +127,10 @@ public static unsafe partial class CefRuntime
     {
         EnsureLoaded();
 
-        // CEF takes ownership of one reference to the application
-        var application = app is null ? null : (cef_app_t*)app.AddRefNative();
-        return Methods.cef_execute_process(GetMainArgs(), application, null);
+        // Every application object gives CEF the render process side of the JavaScript channel. CEF takes ownership
+        // of one reference to the application
+        app ??= new CefApp();
+        return Methods.cef_execute_process(GetMainArgs(), (cef_app_t*)app.AddRefNative(), null);
     }
 
     /// <summary>

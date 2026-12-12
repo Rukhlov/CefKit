@@ -63,7 +63,15 @@ public sealed unsafe class CefBrowserHost : CefObject
     /// Returns false if the request failed.
     /// </summary>
     public static bool CreateBrowser(CefWindowInfo windowInfo, CefClient client, string url,
-        CefBrowserSettings? settings = null, CefRequestContext? requestContext = null)
+        CefBrowserSettings? settings = null, CefRequestContext? requestContext = null) =>
+        CreateBrowser(windowInfo, client, url, settings, requestContext, extraInfo: null);
+
+    /// <summary>
+    /// <see cref="CreateBrowser(CefWindowInfo, CefClient, string, CefBrowserSettings?, CefRequestContext?)"/> with
+    /// extra_info for the render process side (OnBrowserCreated): the prototype of the JavaScript channel.
+    /// </summary>
+    internal static bool CreateBrowser(CefWindowInfo windowInfo, CefClient client, string url,
+        CefBrowserSettings? settings, CefRequestContext? requestContext, Channel.CefDictionaryValue? extraInfo)
     {
         ArgumentNullException.ThrowIfNull(windowInfo);
         ArgumentNullException.ThrowIfNull(client);
@@ -77,10 +85,11 @@ public sealed unsafe class CefBrowserHost : CefObject
             {
                 var urlValue = CefStrings.View(chars, url);
 
-                // CEF takes ownership of the references to the client and the request context
+                // CEF takes ownership of the references to the client, extra_info and the request context
                 var context = requestContext is null ? null : (cef_request_context_t*)requestContext.AddRefNative();
+                var extra = extraInfo is null ? null : (cef_dictionary_value_t*)extraInfo.AddRefNative();
                 return Methods.cef_browser_host_create_browser(info, (cef_client_t*)client.AddRefNative(), &urlValue,
-                    &nativeSettings, null, context) != 0;
+                    &nativeSettings, extra, context) != 0;
             }
         }
         finally

@@ -28,6 +28,22 @@ public class CefApp : CefHandler<cef_app_t>
     {
         native->on_before_command_line_processing = &BeforeCommandLineProcessing;
         native->get_browser_process_handler = &GetBrowserProcessHandler;
+        native->get_render_process_handler = &GetRenderProcessHandler;
+    }
+
+    [UnmanagedCallersOnly]
+    private static unsafe cef_render_process_handler_t* GetRenderProcessHandler(cef_app_t* self)
+    {
+        try
+        {
+            // The render process side of the JavaScript channel: idle for browsers that do not ask for it
+            return (cef_render_process_handler_t*)Channel.RenderProcessSide.Instance.AddRefNative();
+        }
+        catch (Exception ex)
+        {
+            CefRuntime.ReportCallbackException(ex);
+            return null;
+        }
     }
 
     [UnmanagedCallersOnly]
