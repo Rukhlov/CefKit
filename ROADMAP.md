@@ -213,47 +213,145 @@ findings that the code does not show are recorded here as well.
      page that adds an entry by a script on load: does `GoBack` step over it, what do the flags say. An embedder can
      try the wrappers before the release with `-p:CefKitSource=true` (the sources of the clone against the published
      runtime).
-9. **A JavaScript channel without DevTools**, in `cefkit-helper`: a function for pages, process messages and script
-   results, so that an embedder needs neither DevTools nor code of its own in the render process. Asked for by an
-   embedder on 2026-12-12 (its web pages check for hangs, wait for a frame, evaluate scripts and run a script before
-   the page's own, all through DevTools now). Not started; item 8 can go in the same version.
+9. **A JavaScript channel without DevTools**: a function for pages, process messages and script results, so that an
+   embedder needs neither DevTools nor code of its own in the render process. Asked for by an embedder on 2026-12-12
+   (its web pages check for hangs, wait for a paint, evaluate scripts and run a script before the page's own, all
+   through DevTools now). Not started. The design below was checked on 2026-12-12 against the sources of CEF branch
+   8078, of CefSharp's master and of CEF's `CefMessageRouter`.
    - Why: DevTools is a debugger's protocol. With `Runtime.enable` a session keeps the arguments of every `console.*`
-     call while the document lives (a page that logs for weeks grows without end), so a binding (`Runtime.addBinding`,
-     which new documents get only while Runtime is enabled) can be on only for a while. DevTools messages wait until a
-     navigation commits, so a hang check stays silent all through a slow navigation (the old renderer would answer a
-     channel of its own, as CefSharp's did). Some of the methods are experimental.
-   - Design, small on purpose (no binding of .NET objects into JavaScript, as CefSharp has):
-     - The embedder passes the settings of the channel in `extra_info` of `CreateBrowser` (the C API has it, the
-       wrapper does not yet); the helper gets them in `OnBrowserCreated`, before any document.
-     - `OnContextCreated`, before the page's scripts: one native function, page to embedder, then a small JavaScript
-       layer of CefKit, then the embedder's script, if any. The layer gives the page `query(string)` returning a
-       promise, `post(string)` and `onmessage`; ids, promises and JSON live in JavaScript.
-     - Embedder to page: a process message, and in the helper `Eval` in the context of the frame.
-     - A script result: the layer runs the code as an async function, awaits it and sends the JSON back through the
-       same function, so results and promises need neither DevTools nor JSON in native code.
-     - `OnContextReleased` rejects the pending queries of that document; timeouts stay with the embedder.
-     - V8 surface: `Eval`, creating a function and a string, reading a string, setting a value on the global object,
-       the handler callback, the text of an exception. The generated interop has all of it
-       (`cef_render_process_handler_t`, `get_v8_context`, `eval`, `cef_v8_value_create_function`,
-       `send_process_message`): only the managed layer is left to write.
+     call while the document lives (a page that logs for weeks grows without end; whether releasing the `console`
+     object group bounds it is not checked), so a binding (`Runtime.addBinding`, which new documents get only while
+     Runtime is enabled) can be on only for a while. DevTools messages wait until a navigation commits, so a hang
+     check stays silent all through a slow navigation, while the old render process would answer a channel of its
+     own. Cross-site iframes are DevTools targets of their own (`Target.setAutoAttach` and sessions, which
+     `CefDevToolsClient` does not have); process messages reach any frame. Some of the methods are experimental.
+   - Decided on 2026-12-12:
+     - Frames: frame identifiers in the protocol and a frame in every call of the API from the start; the channel is
+       in the main frame only, unless the embedder turns subframes on, with allowed origins (iframes often hold
+       third-party content).
+     - Documents without scripts: Chromium creates a V8 context lazily ("a script context may never be created for a
+       frame that doesn't contain JS code", `CefFrameImpl::MaybeInitializeScriptContext`), so `OnContextCreated` may
+       not come; the render process side forces the context after the commit (`GetV8Context()` in its
+       `OnLoadStart`), so the embedder's document script runs in every document.
+     - Logging: the render process side writes to the CEF log through `cef_log`. The helper is a windowed executable
+       on Windows, and `Console.Error`, where `CefRuntime.ReportCallbackException` writes, reaches no one. libcef
+       exports `cef_log`, but the interop does not have it: nothing the umbrella header of `eng/generate.ps1`
+       includes reaches `include/internal/cef_logging_internal.h`. Add it there and regenerate, from both
+       distributions (`pwsh eng/fetch-cef.ps1 -Platform linux64` on a machine with only the Windows one).
+     - The release: one version with items 8 and 10, with the runtime moved to CEF 156.0.30 at the same time
+       (runtime 156.0.30.1, see item 5) and the interop regenerated from its headers: one upload of the runtime
+       packages instead of two.
+   - Design, small on purpose (no binding of .NET objects into JavaScript and no JavaScript functions handed to .NET,
+     as CefSharp has):
+     - The render process side is in CefKit: `CefRuntime.ExecuteProcess` installs it in render processes, so
+       `cefkit-helper`, `--self-subprocess` and an embedder's own sub-process executable all have it, and the helper
+       stays generic. Its wrappers (V8, process messages, list and dictionary values) are internal; only the channel
+       is public.
+     - Settings in `extra_info` of `CreateBrowser` (the C API has it, the wrapper does not yet): the protocol version,
+       the JavaScript layer of CefKit (sent from the browser side, so a fix of the layer is a CefKit version, not a
+       runtime revision), the embedder's document script, a global name (none by default), allowed origins,
+       subframes. No settings, no channel. CEF gives a popup an empty `extra_info`: `OnBeforePopup` copies the
+       opener's (CefSharp's popups get its defaults instead, on for any origin). The render process side reads them
+       in `OnBrowserCreated`, before any document; a browser with the same identifier can be created again before
+       the old one is destroyed (a cross-origin navigation), so they are kept with a count per identifier.
+     - `OnContextCreated` comes for every world: the layer goes into the main world only
+       (`context.IsSame(frame.GetV8Context())`, as in CefSharp), with state per context, not per frame. One native
+       function goes to the layer as an argument, not onto `window`; then the document script runs with the channel
+       as its argument, before the page's scripts; `window[name]` only with a global name. The layer gives
+       `post(value)`, `query(value)` returning a promise and `onmessage`. Values cross as JSON, from a
+       `JSON.stringify` taken when the layer is installed: a cycle or a BigInt throws in the page (CefSharp posts a
+       silent null for a cycle).
+     - A script result: native `Eval` in the main world of the frame. CEF compiles it as an internal script, so the
+       page's CSP does not apply, as it would to code compiled by the layer (`new Function`). The semantics of
+       `Runtime.evaluate`: the completion value, no `return` needed (unlike an async function); a thenable result is
+       awaited by the layer; `undefined` is an empty result; an exception comes back as its text.
+     - A ping is answered natively, without V8: no answer means the render thread is busy.
+     - The render process side reports every context it sets up, with the protocol version: the browser side knows
+       which frames have the channel and fails fast with a runtime that has none.
+     - Pending calls are kept per frame and failed by the browser side: on `OnFrameDetached` of their frame (a
+       `cef_frame_handler_t` wrapper), `OnRenderProcessTerminated` and `OnBeforeClose` (`CefMessageRouter`,
+       `include/wrapper/cef_message_router.h`, does it from `OnBeforeClose`, `OnRenderProcessTerminated` and
+       `OnBeforeBrowse`). Not from `OnContextReleased`: script is forbidden there (`CefScriptForbiddenScope`), and a
+       message from a frame host already detached is dropped. Timeouts stay with the embedder.
+     - The main frame object changes with a cross-origin navigation and after a crash (`OnMainFrameChanged`), and the
+       old and the new one live side by side for a while; answers carry the context, so the answer of an old document
+       is not taken for one of a new document. In CefSharp the context notices of a new render process came before
+       those of the old one (its issue 3021).
+     - Before the first commit of a browser, and after a crash until the next commit, CEF queues the messages (a
+       render frame connects to its host at the commit): a ping gets no answer while the first document loads. Say
+       it in the XML docs.
+     - Events on the CEF UI thread in the order of arrival (CefSharp raises them through `Task.Run`, which loses the
+       order); calls from any thread.
+     - Finalizers release nothing in sub-processes (`CefRuntime.IsInitialized` is false there): the render process
+       side disposes every wrapper itself.
+   - Public API, a proposal to settle before the code (a published version is final): `CefScriptChannelSettings`
+     (`DocumentScript`, `GlobalName`, `AllowedOrigins`, `Subframes`) as a new optional argument of `CreateBrowser`;
+     `CefClient.ScriptChannel` with `OnMessage(browser, frame, json)`, `OnQuery(browser, frame, json, callback)`,
+     `EvaluateAsync(frame, script, cancellationToken)` returning a `JsonElement` (`CefScriptException` for an
+     exception of the script), `Post(frame, json)` and `PingAsync(frame, cancellationToken)`. Pending calls end with
+     an exception when their frame goes. Subframes need frame lookup as well: `get_frame_by_identifier`,
+     `get_frame_by_name` and `get_frame_names` of `cef_browser_t`.
    - Work, by an estimate on 2026-12-12 (the managed layer is about 4,400 lines, the helper 25):
-     - wrappers: a process message and a list value, a dictionary value for `extra_info` and `CreateBrowser` with it,
-       `CefClient.OnProcessMessageReceived`, `CefFrame.SendProcessMessage`, a render process handler (browser created,
-       context created and released, process message), the V8 surface — 600–900 lines with XML docs, 1–1.5 days;
-     - the channel: its helper side and embedder side, the JavaScript layer, the message format — 400–600 lines, about
-       a day;
+     - a prototype first, half a day: the render process handler in CefKit and one native function whose call comes
+       to the browser side as an event; the smoke check on Windows and in WSL, with the helper and with
+       `--self-subprocess`, with `GC.Collect()` inside a V8 callback, a page without scripts and a crashed render
+       process;
+     - wrappers: a process message, list and dictionary values, `extra_info` in `CreateBrowser` and `OnBeforePopup`,
+       `CefClient.OnProcessMessageReceived`, `CefFrame.SendProcessMessage` and `Identifier`, a frame handler, a render
+       process handler (browser created, context created and released, process message, load start), the V8 surface
+       (`Eval`, entering and leaving a context, `is_same`, `is_valid`, creating a function and a string, reading a
+       string, calling a function, setting a value on the global object, the handler callback, the text of an
+       exception), all in the generated interop but `cef_log` — 700–1,000 lines with XML docs, 1–1.5 days;
+     - the channel: state per context on the render process side and per frame on the browser side, the JavaScript
+       layer, the message format with its version, popups, logging — 500–800 lines, 1.5–2 days;
+     - `cef_log` in the generator and the regeneration from the 156.0.30 headers — an hour or two;
      - checks: unit tests through fake CEF objects, the logic of the channel apart from CEF; the smoke check — a page
-       calls the embedder and gets an answer, a script result with a promise, an exception as an error, a navigation
-       and a crashed renderer reject what is pending — on Windows and Linux in CI; about a day;
-     - the release: a CefKit version and a new runtime revision on both RIDs (the helper changes); a few hours, mostly
-       waiting.
+       calls the embedder and gets an answer, a script result with a promise, an exception as an error, a document
+       without scripts, a cross-origin navigation and a crashed render process fail what is pending, a popup — on
+       Windows and Linux in CI; 1–1.5 days;
+     - the release: a CefKit version and the 156.0.30.1 runtime on both RIDs; a few hours, mostly waiting.
 
-     About a week with the embedder's side (1–1.5 days).
-   - Unknowns: V8 values and contexts are valid on the render thread only and until `OnContextReleased`, and a mistake
-     there crashes the renderer; new callbacks out of V8 in the NativeAOT helper; whether `OnContextCreated` comes for
-     the frame of the PDF viewer (an extension frame) — if it does, the channel can drive the viewer as well.
-   - The README's "with no code in the render process" changes; the helper stays generic, with no code of an
-     application.
+     About 5–6 days, then the embedder's side (1–1.5 days).
+   - Unknowns:
+     - Callbacks out of V8 into managed code of the NativeAOT helper: so far no managed code runs in a render process
+       while a page lives. CefSharp (Windows) and OutSystems CefGlue (`CefGlue.BrowserProcess`, also on Linux) run
+       .NET there; the prototype answers it for NativeAOT.
+     - V8 values and contexts are valid on the render thread only and until `OnContextReleased`; a mistake there
+       crashes the render process. Re-entrance: leaving a context runs microtasks, and `GetV8Context()` can create a
+       context and call `OnContextCreated` from inside a handler.
+     - `Eval` runs with a verbose `TryCatch`: whether the exceptions of the embedder's scripts show in the page's
+       console.
+     - The zygote (item 2): the render process side assumes sub-processes started without it, the default (CefGlue
+       adds `--no-zygote` on Linux as well). A zygote forks render processes from a process where the .NET runtime
+       already runs, and .NET does not support a fork without exec.
+     - Answered: the PDF viewer gets no channel. CEF creates no browser in the render process for excluded content
+       (Chrome UI, the PDF renderer and extension, print preview), so `OnContextCreated` does not come there.
+   - The README and `src/CefKit/PACKAGE.md` say "with no code in the render process", and a comment in
+     `src/CefKit.Helper/CefKit.Helper.csproj` "no managed code after CEF takes over": both change.
+10. **The helper in process lists**, in the release of item 9 (decided on 2026-12-12); the file keeps its name. In
+    the 156.0.15.2 runtime the version resource of `cefkit-helper.exe` has `FileDescription` "cefkit-helper", by
+    default from the assembly name, and that is what the Processes tab of the Windows Task Manager shows for every
+    sub-process.
+    - A description: `AssemblyTitle` "CefKit browser sub-process" in `src/CefKit.Helper/CefKit.Helper.csproj`.
+      NativeAOT takes the version resource from the managed assembly (hence `OriginalFilename` and `InternalName`
+      `cefkit-helper.dll`, which can stay).
+    - A name of the embedder's own: `<CefKitHelperName>name</CefKitHelperName>` in its project. The runtime targets
+      then copy the helper as `name` (`name.exe` on Windows) instead of `cefkit-helper`, make it executable on Linux
+      and pass the file name on as a `RuntimeHostConfigurationOption` (`CefKit.HelperFileName`: in
+      `runtimeconfig.json`, or built in by NativeAOT), which `CefRuntime.HelperFileName` and `HelperPath` read. The
+      Details tab of the Task Manager and `ps` show that name; the Processes tab still shows the description, which
+      the copy keeps. At most 15 characters, or Linux cuts the name of the process (`comm`). It needs the CefKit of
+      the same release: an older one looks for `cefkit-helper`, finds nothing, and with an empty
+      `BrowserSubprocessPath` CEF starts the application itself for every sub-process.
+    - Not a new default name: "helper" is what CEF and Chromium call this file (`cefclient Helper` and Electron's
+      Helper on macOS, JCEF's `jcef_helper`); an operator knows the application, not CefKit; the kind of a process is
+      in its command line (`--type=renderer`, `--type=gpu-process`) whatever the file is called; and the name is a
+      contract between the two packages, and with deployed firewall and antivirus rules: a CefKit and a runtime that
+      disagree on it start the application itself for every sub-process.
+    - Checks: the smoke check from the packages with `-p:CefKitHelperName=...` on Windows and Linux (the helper there
+      under that name only, `CefRuntime.HelperPath` pointing to it, sub-processes of that name during the run) and
+      the version resource of the published helper. Docs: the property next to `CefKitCopyRuntime` in the README,
+      `src/CefKit.Runtime/PACKAGE.md` and CLAUDE.md. About half a day with the checks.
 
 Out of scope: builds with proprietary codecs (H.264, AAC, HEVC). CefKit ships standard CEF builds only; a build with
 codecs is a separate runtime package with the same layout, built and distributed by whoever licenses the codecs.
