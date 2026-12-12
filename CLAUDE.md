@@ -32,7 +32,9 @@ State and the work that is left: `ROADMAP.md`. Keep it current when a step is do
   `PACKAGE.md` — the package readme.
 - `src/CefKit.Runtime/` — project of the runtime packages (not in `CefKit.slnx`, packed by `eng/pack.ps1`) and
   `build/CefKit.Runtime.<rid>.targets`: `runtime/**` of the package next to the output and publish directory for
-  that RID, or for a RID-less build on that OS; opt-out `CefKitCopyRuntime=false`; chmod of the helper on Linux.
+  that RID, or for a RID-less build on that OS; opt-out `CefKitCopyRuntime=false`; chmod of the helper on Linux;
+  `CefKitHelperName`: the helper under a name of the application's own, passed on to `CefRuntime.HelperFileName` as
+  the runtime configuration option `CefKit.HelperFileName`.
 - `samples/CefKit.Smoke` — end-to-end check with a real CEF: off-screen (`SmokeRun`, with input on a page of its own:
   `InputRun`, and the history in browsers of its own: `HistoryRun`), or on Windows in a child window of a test
   window (`--windowed`: `WindowedRun`, `TestWindow`, which also hands back a foreground Chromium takes), or the

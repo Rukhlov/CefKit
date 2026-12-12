@@ -13,6 +13,12 @@ The build copies everything next to the application output and to its publish di
 identifier, or for a build without one on the matching OS. `<CefKitCopyRuntime>false</CefKitCopyRuntime>` turns
 it off.
 
+`<CefKitHelperName>name</CefKitHelperName>` in the application's project copies the helper as `name.exe` on Windows
+or `name` on Linux instead (at most 15 characters there, the length of a process name), for process lists, and
+passes the name on to CefKit (`CefRuntime.HelperFileName`, `HelperPath`) through the runtime configuration; it
+needs the CefKit of the same release. The Processes tab of the Windows Task Manager shows the description of the
+helper, "CefKit browser sub-process", whatever its name.
+
 ```csharp
 CefRuntime.Load();                                   // libcef next to the application
 var settings = new CefSettings { BrowserSubprocessPath = CefRuntime.HelperPath };

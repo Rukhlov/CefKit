@@ -9,6 +9,11 @@ namespace CefKit;
 /// </summary>
 public static unsafe partial class CefRuntime
 {
+    /// <summary>
+    /// The runtime configuration option with the file name of the helper (build/CefKit.Runtime.&lt;rid&gt;.targets).
+    /// </summary>
+    private const string HelperFileNameOption = "CefKit.HelperFileName";
+
     private static readonly Lock s_lock = new();
     private static nint s_library;
     private static string? s_directory;
@@ -69,13 +74,17 @@ public static unsafe partial class CefRuntime
     }
 
     /// <summary>
-    /// File name of cefkit-helper, the NativeAOT sub-process executable of CefKit, on this OS.
+    /// File name of the helper, the NativeAOT sub-process executable of CefKit, on this OS: cefkit-helper(.exe), or the
+    /// name the application gave it with the CefKitHelperName property of the CefKit.Runtime package, which passes it
+    /// on as CefKit.HelperFileName (runtimeconfig.json, or built in by NativeAOT).
     /// </summary>
-    public static string HelperFileName => OperatingSystem.IsWindows() ? "cefkit-helper.exe" : "cefkit-helper";
+    public static string HelperFileName => AppContext.GetData(HelperFileNameOption) is string { Length: > 0 } name
+        ? name
+        : OperatingSystem.IsWindows() ? "cefkit-helper.exe" : "cefkit-helper";
 
     /// <summary>
-    /// cefkit-helper next to the loaded libcef, where the CefKit.Runtime packages put it, or null when it is not
-    /// there. Meant for <see cref="CefSettings.BrowserSubprocessPath"/>.
+    /// The helper (<see cref="HelperFileName"/>) next to the loaded libcef, where the CefKit.Runtime packages put it,
+    /// or null when it is not there. Meant for <see cref="CefSettings.BrowserSubprocessPath"/>.
     /// </summary>
     public static string? HelperPath
     {

@@ -6,7 +6,7 @@ findings that the code does not show are recorded here as well.
 ## State
 
 - Generated interop for CEF 156.0.15 (CEF API version 15600), the managed layer, the NativeAOT `cefkit-helper`,
-  575 unit tests on Linux.
+  576 unit tests on Linux.
 - The smoke check (`samples/CefKit.Smoke`), off-screen:
   - Windows (development machine and CI): 60 fps with CPU frames and with D3D11 shared textures, JavaScript through
     DevTools, a crashed renderer reported in 5–36 ms, reload in about 20 ms. With the .NET executable as the
@@ -85,11 +85,12 @@ findings that the code does not show are recorded here as well.
 - `main` after 0.3.0, not released yet: the JavaScript channel (item 9, commit d985de3), the fix of
   `OnBeforePopup`, which kept a reference to the client for every popup (a browser that refused popups never let its
   client go), the history of a browser (item 8, commit ee12990), the CEF log for exceptions of callbacks without
-  subscribers (item 9, "The CEF log", commit df8515a) and popups with all of the arguments of `OnBeforePopup` (item 9,
-  "Popups"). CI runs on pushes to every branch since commit ecc6fff and checks the channel (`--channel`) on both
-  systems; it passed for ecc6fff on the branch and on `main`, and for ee12990 with the history checks. Next release,
-  0.4.0, begun on 2026-12-13: items 8 and 9 (done) and 10, with the runtime moved to CEF 156.0.30 (item 9, "The
-  release").
+  subscribers (item 9, "The CEF log", commit df8515a), popups with all of the arguments of `OnBeforePopup` (item 9,
+  "Popups", commit e5de51a) and the helper in process lists (item 10). CI runs on pushes to every branch since commit
+  ecc6fff and checks the channel (`--channel`) on both systems; it passed for ecc6fff on the branch and on `main`, for
+  ee12990 with the history checks and for e5de51a with the log and popup checks. Next release, 0.4.0, begun on
+  2026-12-13: items 8, 9 and 10 (done), with the runtime moved to CEF 156.0.30 (item 9, "The release"), which the
+  runtime packages need anyway: their helper and targets changed with item 10.
 
 ## Next
 
@@ -466,10 +467,10 @@ findings that the code does not show are recorded here as well.
        (Chrome UI, the PDF renderer and extension, print preview), so `OnContextCreated` does not come there.
    - The README, `src/CefKit/PACKAGE.md` and the comment in `src/CefKit.Helper/CefKit.Helper.csproj` describe the
      channel now (no longer "with no code in the render process").
-10. **The helper in process lists**, in the release of item 9 (decided on 2026-12-12); the file keeps its name. In
-    the 156.0.15.2 runtime the version resource of `cefkit-helper.exe` has `FileDescription` "cefkit-helper", by
-    default from the assembly name, and that is what the Processes tab of the Windows Task Manager shows for every
-    sub-process.
+10. **The helper in process lists**, in the release of item 9 (decided on 2026-12-12); the file keeps its name. Done
+    on 2026-12-13, in `main` for 0.4.0 (see Implementation below). In the 156.0.15.2 runtime the version resource of
+    `cefkit-helper.exe` has `FileDescription` "cefkit-helper", by default from the assembly name, and that is what
+    the Processes tab of the Windows Task Manager shows for every sub-process.
     - A description: `AssemblyTitle` "CefKit browser sub-process" in `src/CefKit.Helper/CefKit.Helper.csproj`.
       NativeAOT takes the version resource from the managed assembly (hence `OriginalFilename` and `InternalName`
       `cefkit-helper.dll`, which can stay).
@@ -490,6 +491,22 @@ findings that the code does not show are recorded here as well.
       under that name only, `CefRuntime.HelperPath` pointing to it, sub-processes of that name during the run) and
       the version resource of the published helper. Docs: the property next to `CefKitCopyRuntime` in the README,
       `src/CefKit.Runtime/PACKAGE.md` and CLAUDE.md. About half a day with the checks.
+    - Implementation, 2026-12-13, as decided. The runtime targets leave the helper out of the wildcard of `runtime/`
+      and copy it with a link of its own name (the default without the property), add the option only with the
+      property, and refuse a name with a directory, and on Windows one ending in `.exe`, before `BeforeBuild`: hooked
+      before `Build`, the check came after the copy, and a refused `dir/foo` had already copied `dir/foo.exe`. Linux
+      warns above 15 characters. `CefRuntime.HelperFileName` takes the option when it is a non-empty string.
+    - Checked: the published helper has `FileDescription` "CefKit browser sub-process" (`ProductName` CefKit,
+      `FileVersion` 0.3.0.0, `OriginalFilename` `cefkit-helper.dll`). Packed locally (CefKit 0.3.0 and the 156.0.15.2
+      runtimes, not for upload), the smoke check from the packages with `-p:CefKitHelperName=smoke-helper` on Windows
+      and in WSL (Ubuntu 24.04): only `smoke-helper(.exe)` in the output (executable on Linux), `CefKit.HelperFileName`
+      in `runtimeconfig.json`, the copy keeps the description, the check passes with that sub-process and 4 processes
+      of that name; on Windows a RID-specific publish as well. Without the property nothing changed; `foo.exe`,
+      `dir/foo` and `dir\foo` fail the build with nothing copied; a name of 23 characters warns on Linux. With
+      NativeAOT only the mechanism was checked, in an application of its own: a `RuntimeHostConfigurationOption` item
+      reaches `AppContext.GetData` compiled into the executable. The smoke check from the packages was not published
+      with NativeAOT: it restores from `nupkgs/` only, and the ILCompiler packages come from nuget.org, where CefKit
+      0.3.0 and the 156.0.15.2 runtime exist as well. Unit test: `CefRuntimeHelperTests`.
 
 Out of scope: builds with proprietary codecs (H.264, AAC, HEVC). CefKit ships standard CEF builds only; a build with
 codecs is a separate runtime package with the same layout, built and distributed by whoever licenses the codecs.

@@ -4,12 +4,28 @@
     CefKit.Runtime.win-x64: libcef, its resources and cefkit-helper.exe go next to the output of a win-x64 build, or
     of a build without a runtime identifier on Windows, and to its publish directory.
     <CefKitCopyRuntime>false</CefKitCopyRuntime> turns it off.
+    <CefKitHelperName>name</CefKitHelperName> (in the application's project, without .exe) copies the helper as
+    name.exe instead and passes the name on to CefKit (CefRuntime.HelperFileName) as the runtime configuration option
+    CefKit.HelperFileName: the Details tab of the Task Manager then shows it. It needs the CefKit of the same release.
   -->
 
+  <PropertyGroup>
+    <_CefKitWinX64Helper>cefkit-helper.exe</_CefKitWinX64Helper>
+    <_CefKitWinX64Helper Condition="'$(CefKitHelperName)' != ''">$(CefKitHelperName).exe</_CefKitWinX64Helper>
+  </PropertyGroup>
+
   <ItemGroup Condition="'$(CefKitCopyRuntime)' != 'false' and ('$(RuntimeIdentifier)' == 'win-x64' or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Windows'))))">
-    <None Include="$(MSBuildThisFileDirectory)..\runtime\**"
+    <None Include="$(MSBuildThisFileDirectory)..\runtime\**" Exclude="$(MSBuildThisFileDirectory)..\runtime\cefkit-helper.exe"
           Link="%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)..\runtime\cefkit-helper.exe" Link="$(_CefKitWinX64Helper)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <RuntimeHostConfigurationOption Include="CefKit.HelperFileName" Value="$(_CefKitWinX64Helper)" Condition="'$(CefKitHelperName)' != ''" />
   </ItemGroup>
+
+  <Target Name="CefKitRuntimeWinX64CheckHelperName" BeforeTargets="BeforeBuild" Condition="'$(CefKitHelperName)' != ''">
+    <Error Condition="$(CefKitHelperName.Contains('/')) or $(CefKitHelperName.Contains('\')) or $(CefKitHelperName.ToLowerInvariant().EndsWith('.exe'))"
+           Text="CefKitHelperName is a file name without a directory and without .exe: '$(CefKitHelperName)'" />
+  </Target>
 
 </Project>

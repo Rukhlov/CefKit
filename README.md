@@ -37,6 +37,12 @@ this off). Its version is the CEF version and a package revision (`156.0.15.1`: 
 `runtimeRevision` in `cef-version.json`); `CefKit` loads any libcef that supports its pinned CEF API version.
 On Linux `libcef.so` is stripped of debug symbols: 1.4 GB with them.
 
+`<CefKitHelperName>name</CefKitHelperName>` in the application's project gives the helper a name of its own,
+`name.exe` on Windows (the Details tab of the Task Manager) or `name` on Linux (`ps`; at most 15 characters): the
+runtime package copies it under that name and passes the name on to `CefRuntime.HelperFileName` and `HelperPath`
+through `runtimeconfig.json` (built in with NativeAOT), so it needs the CefKit of the same release. The Processes
+tab of the Task Manager shows the description of the helper, "CefKit browser sub-process", whatever its name.
+
 The packages are not on nuget.org yet: `pwsh eng/pack.ps1` puts them in `nupkgs/`, and CI uploads them as the
 `packages-Windows` and `packages-Linux` artifacts of every run.
 

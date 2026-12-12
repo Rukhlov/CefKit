@@ -27,7 +27,7 @@ internal static class WindowedRun
 
     public static async Task RunAsync(Options options, Report report, string? logFile)
     {
-        var subprocess = options.SelfSubprocess ? Environment.ProcessPath! : "cefkit-helper";
+        var subprocess = options.SelfSubprocess ? Environment.ProcessPath! : CefRuntime.HelperFileName;
         var foregroundAtStart = TestWindow.DescribeForeground();
         using var window = TestWindow.Create(40, 40, options.Width, options.Height, subprocess);
         report.Info($"test window {window.Handle:X} at 40,40, {options.Width}x{options.Height}; foreground at start: {foregroundAtStart}");

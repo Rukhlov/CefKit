@@ -4,23 +4,42 @@
     CefKit.Runtime.linux-x64: libcef.so, its resources and cefkit-helper go next to the output of a linux-x64 build,
     or of a build without a runtime identifier on Linux, and to its publish directory.
     <CefKitCopyRuntime>false</CefKitCopyRuntime> turns it off.
+    <CefKitHelperName>name</CefKitHelperName> (in the application's project) copies the helper as name instead and
+    passes the name on to CefKit (CefRuntime.HelperFileName) as the runtime configuration option CefKit.HelperFileName:
+    ps then shows it. At most 15 characters, or Linux cuts the name of the process. It needs the CefKit of the same
+    release.
   -->
 
+  <PropertyGroup>
+    <_CefKitLinuxX64Helper>cefkit-helper</_CefKitLinuxX64Helper>
+    <_CefKitLinuxX64Helper Condition="'$(CefKitHelperName)' != ''">$(CefKitHelperName)</_CefKitLinuxX64Helper>
+  </PropertyGroup>
+
   <ItemGroup Condition="'$(CefKitCopyRuntime)' != 'false' and ('$(RuntimeIdentifier)' == 'linux-x64' or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Linux'))))">
-    <None Include="$(MSBuildThisFileDirectory)..\runtime\**"
+    <None Include="$(MSBuildThisFileDirectory)..\runtime\**" Exclude="$(MSBuildThisFileDirectory)..\runtime\cefkit-helper"
           Link="%(RecursiveDir)%(Filename)%(Extension)"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <None Include="$(MSBuildThisFileDirectory)..\runtime\cefkit-helper" Link="$(_CefKitLinuxX64Helper)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <RuntimeHostConfigurationOption Include="CefKit.HelperFileName" Value="$(_CefKitLinuxX64Helper)" Condition="'$(CefKitHelperName)' != ''" />
   </ItemGroup>
 
-  <!-- NuGet does not keep the executable bit, and CEF starts cefkit-helper for every sub-process -->
+  <Target Name="CefKitRuntimeLinuxX64CheckHelperName" BeforeTargets="BeforeBuild" Condition="'$(CefKitHelperName)' != ''">
+    <Error Condition="$(CefKitHelperName.Contains('/')) or $(CefKitHelperName.Contains('\'))"
+           Text="CefKitHelperName is a file name without a directory: '$(CefKitHelperName)'" />
+    <Warning Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(CefKitHelperName)', '^.{16,}$')) and ('$(RuntimeIdentifier)' == 'linux-x64' or ('$(RuntimeIdentifier)' == '' and $([MSBuild]::IsOSPlatform('Linux'))))"
+             Text="CefKitHelperName '$(CefKitHelperName)' is longer than 15 characters: Linux shows the first 15 as the name of the process" />
+  </Target>
+
+  <!-- NuGet does not keep the executable bit, and CEF starts the helper for every sub-process -->
   <Target Name="CefKitRuntimeLinuxX64Executable" AfterTargets="CopyFilesToOutputDirectory"
-          Condition="'$(CefKitCopyRuntime)' != 'false' and !$([MSBuild]::IsOSPlatform('Windows')) and Exists('$(OutDir)cefkit-helper')">
-    <Exec Command="chmod +x &quot;$(OutDir)cefkit-helper&quot;" />
+          Condition="'$(CefKitCopyRuntime)' != 'false' and !$([MSBuild]::IsOSPlatform('Windows')) and Exists('$(OutDir)$(_CefKitLinuxX64Helper)')">
+    <Exec Command="chmod +x &quot;$(OutDir)$(_CefKitLinuxX64Helper)&quot;" />
   </Target>
 
   <Target Name="CefKitRuntimeLinuxX64PublishExecutable" AfterTargets="CopyFilesToPublishDirectory"
-          Condition="'$(CefKitCopyRuntime)' != 'false' and !$([MSBuild]::IsOSPlatform('Windows')) and Exists('$(PublishDir)cefkit-helper')">
-    <Exec Command="chmod +x &quot;$(PublishDir)cefkit-helper&quot;" />
+          Condition="'$(CefKitCopyRuntime)' != 'false' and !$([MSBuild]::IsOSPlatform('Windows')) and Exists('$(PublishDir)$(_CefKitLinuxX64Helper)')">
+    <Exec Command="chmod +x &quot;$(PublishDir)$(_CefKitLinuxX64Helper)&quot;" />
   </Target>
 
 </Project>
