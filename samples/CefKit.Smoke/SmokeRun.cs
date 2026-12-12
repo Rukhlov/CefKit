@@ -95,6 +95,8 @@ internal static class SmokeRun
                 await InputRun.RunAsync(browser, client, page, devTools, report);
             }
 
+            await HistoryRun.RunAsync(options, report);
+
             report.Info(Processes.Describe(options.SelfSubprocess ? Environment.ProcessPath! : "cefkit-helper"));
 
             devTools.Dispose();

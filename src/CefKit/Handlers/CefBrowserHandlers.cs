@@ -143,7 +143,9 @@ public class CefLifeSpanHandler : CefHandler<cef_life_span_handler_t>
 public class CefLoadHandler : CefHandler<cef_load_handler_t>
 {
     /// <summary>
-    /// Loading started or stopped: the whole page with all frames.
+    /// Loading started or stopped: the whole page with all frames; a same-document navigation (history.pushState, a step
+    /// in the history between such entries) starts and stops it too. canGoBack and canGoForward are what
+    /// <see cref="CefBrowser.CanGoBack"/> and <see cref="CefBrowser.CanGoForward"/> return from then on.
     /// </summary>
     protected virtual void OnLoadingStateChange(CefBrowser browser, bool isLoading, bool canGoBack, bool canGoForward)
     {
@@ -258,7 +260,9 @@ public class CefLoadHandler : CefHandler<cef_load_handler_t>
 public class CefDisplayHandler : CefHandler<cef_display_handler_t>
 {
     /// <summary>
-    /// The URL of a frame changed.
+    /// The address of the browser changed: the main frame (frame) committed a navigation without an error, a
+    /// same-document one included (a fragment, history.pushState, a step in the history between such entries).
+    /// CefLoadHandler.OnLoadStart comes right before it only for a new document.
     /// </summary>
     protected virtual void OnAddressChange(CefBrowser browser, CefFrame frame, string url)
     {

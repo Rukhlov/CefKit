@@ -1,12 +1,12 @@
 # Roadmap
 
-State on 2026-12-12 and the work that is left, written so that it can go on from another machine. Decisions and
+State on 2026-12-13 and the work that is left, written so that it can go on from another machine. Decisions and
 findings that the code does not show are recorded here as well.
 
 ## State
 
 - Generated interop for CEF 156.0.15 (CEF API version 15600), the managed layer, the NativeAOT `cefkit-helper`,
-  537 unit tests on Linux.
+  565 unit tests on Linux.
 - The smoke check (`samples/CefKit.Smoke`), off-screen:
   - Windows (development machine and CI): 60 fps with CPU frames and with D3D11 shared textures, JavaScript through
     DevTools, a crashed renderer reported in 5–36 ms, reload in about 20 ms. With the .NET executable as the
@@ -82,10 +82,12 @@ findings that the code does not show are recorded here as well.
     without the focus of the browser a click reaches the page and text does not; a move with a button held is a drag
     only with the button's flag; a wheel delta of 120 scrolls 120 pixels on Linux. On Windows (the 0.3.0 packages,
     2026-12-02) every check passes too, and the same delta scrolls 100 pixels there. CI: not checked.
-- `main` after 0.3.0, not released yet: the JavaScript channel (item 9, commit d985de3) and the fix of
+- `main` after 0.3.0, not released yet: the JavaScript channel (item 9, commit d985de3), the fix of
   `OnBeforePopup`, which kept a reference to the client for every popup (a browser that refused popups never let its
-  client go). CI runs on pushes to every branch since commit ecc6fff and checks the channel (`--channel`) on both
-  systems; it passed for ecc6fff on the branch and on `main`. Next release: item 9 with items 8 and 10 (see there).
+  client go), and the history of a browser (item 8). CI runs on pushes to every branch since commit ecc6fff and
+  checks the channel (`--channel`) on both systems; it passed for ecc6fff on the branch and on `main`. Next release,
+  0.4.0, begun on 2026-12-13: items 8 (done), 9 (left: `cef_log` and a popup with the channel) and 10, with the runtime moved to CEF 156.0.30
+  (item 9, "The release").
 
 ## Next
 
@@ -189,34 +191,38 @@ findings that the code does not show are recorded here as well.
    - The 0.2.0 packages (2026-11-29): the unit tests and the smoke check from the packages pass on Windows; in WSL
      (Ubuntu 26.04, kernel 6.18) the smoke check passes, and there CEF also replaced SIGPIPE, which is put back with
      the four above. CI of the change: not checked.
-8. **History of a browser**: `CefBrowser.GoBack`, `GoForward`, `CanGoBack`, `CanGoForward` over `go_back`,
-   `go_forward`, `can_go_back`, `can_go_forward` of `cef_browser_t`. Asked for by an embedder on 2026-12-03 (its
-   web pages: back and forward of an operator). Not a version of its own (0.3.0 is on nuget.org): the wrappers go with
-   the next version that is needed for something else; the same embedder may ask next for `OnBeforePopup` with all of
-   its arguments, `OnBeforePopupAborted` and `GetAuthCredentials`. Until then it steps through DevTools
-   (`Page.getNavigationHistory`, then `Page.navigateToHistoryEntry` on the adjacent entry) and reads the history the
-   same way after every address change.
-   - What the native step changes, by the CEF master sources (`libcef/browser/browser_host_base.cc` and
-     `browser_contents_delegate.cc`, read on 2026-12-03): `GoBack()` checks `IsNavigationLocked` and calls
-     `GetController().CanGoBack()`, then `GetController().GoBack()` of Chromium, which skips the entries a page added
-     without a user gesture (`should_skip_on_back_forward_ui`, the history manipulation intervention), as Chrome's
-     back button does — known from a summary of `navigation_controller_impl.cc`, not read verbatim. `GoToIndex` (what
-     `Page.navigateToHistoryEntry` does) and `history.back()` do not skip: on a page that leads on by itself (a script
-     sends `/` to `/login` on load) a DevTools step back lands on it, and it leads on again; `GoBack` steps over it.
-   - The flags gain nothing: `CanGoBack()` and `CanGoForward()` return `can_go_back_` and `can_go_forward_`, cached by
-     `CefBrowserContentsDelegate::LoadingStateChanged` from raw indices (`GetLastCommittedEntryIndex() > 0`,
-     `< GetEntryCount() - 1`), the values `OnLoadingStateChange` reports. So they can disagree with `GoBack` (true while
-     every earlier entry is skippable and `GoBack` goes nowhere), and nothing in `browser_contents_delegate.cc` updates
-     them after a same-document navigation (`history.pushState`); whether Chromium calls `LoadingStateChanged` for one
-     is not checked. Say both in the XML docs of the wrappers.
-   - Seen in the same sources: `OnAddressChange` comes after every main-frame navigation without a net error, the
-     same-document ones included, and `OnLoadStart` right before it only for a new document — an embedder tells the
-     two apart that way. Worth a sentence in the docs of `CefDisplayHandler.OnAddressChange`.
-   - Checks: unit tests through fake CEF objects (each call goes to its struct member); the smoke check on pages of its
-     own — two documents and a `pushState`: back and forward, the flags after each load and after `pushState`, and a
-     page that adds an entry by a script on load: does `GoBack` step over it, what do the flags say. An embedder can
-     try the wrappers before the release with `-p:CefKitSource=true` (the sources of the clone against the published
-     runtime).
+8. **History of a browser**: done on 2026-12-13, in `main` for 0.4.0. `CefBrowser.GoBack`, `GoForward`, `CanGoBack`
+   and `CanGoForward` over `go_back`, `go_forward`, `can_go_back` and `can_go_forward` of `cef_browser_t`. Asked for
+   by an embedder on 2026-12-03 (its web pages: back and forward of an operator). Until 0.4.0 it steps through
+   DevTools (`Page.getNavigationHistory`, then `Page.navigateToHistoryEntry` on the adjacent entry) and reads the
+   history the same way after every address change; it can try the wrappers before the release with
+   `-p:CefKitSource=true` (the sources of the clone against the published runtime). The same embedder may ask next
+   for `OnBeforePopup` with all of its arguments, `OnBeforePopupAborted` and `GetAuthCredentials`.
+   - Read verbatim on 2026-12-13 (CEF branch 8078: `libcef/browser/browser_host_base.cc` and
+     `browser_contents_delegate.cc`; Chromium 156.0.8078.80: `content/browser/renderer_host/navigation_controller_impl.cc`):
+     CEF's `GoBack()` posts itself to the UI thread, waits out a navigation lock, then calls `CanGoBack()` and
+     `GoBack()` of Chromium's controller. Both take `GetIndexForGoBack`, which steps over entries marked
+     `should_skip_on_back_forward_ui` (the history manipulation intervention); `GoForward` likewise. An entry is marked
+     when a renderer-initiated navigation that does not replace it leaves its document without a user activation
+     (`SetShouldSkipOnBackForwardUIIfNeeded`), together with the other entries of the same document. `history.back()`
+     (`GoToOffsetFromRenderer`) and `GoToIndex` (what `Page.navigateToHistoryEntry` does) skip nothing: on a page that
+     leads on by itself (a script sends `/` to `/login` on load) a DevTools step back lands on it, and it leads on
+     again. CEF's `CanGoBack()` and `CanGoForward()` return the flags `LoadingStateChanged` caches from raw indices
+     (`GetLastCommittedEntryIndex() > 0`, `< GetEntryCount() - 1`), the values `OnLoadingStateChange` reports.
+     `OnAddressChange` comes after every navigation of the main frame committed without an error, same-document ones
+     included, and `OnLoadStart` right before it only for a new document (`DidFinishNavigation`).
+   - The smoke check (`HistoryRun`: two browsers of its own on data: pages, run after the input checks) passes on
+     Windows and in WSL (Ubuntu 24.04), with the same results on both:
+     - two documents back and forth: a load start, the address and the flags of each load as expected;
+     - a `pushState` from a click in the page brings the address without a load start, and `OnLoadingStateChange`
+       twice (loading, then stopped with the new flags: back true and forward false, where the last load left back
+       false and forward true); a `GoBack` to the same document does the same. So the flags follow same-document
+       navigations (the question left open on 2026-12-03);
+     - a page that adds an entry by `pushState` during its load: `GoBack` lands on the entry before it, `GoForward`
+       from there goes straight to the added entry (a new document, its load start already with the fragment);
+     - a browser whose first page does that: `CanGoBack` is true and `GoBack` does nothing (nothing comes in 1 s).
+   - The XML docs of the wrappers, of `OnLoadingStateChange` and of `OnAddressChange`, and the README ("History"), say
+     this. Unit tests (`CefBrowserHistoryTests`): each call reaches its function of the struct, with the object.
 9. **A JavaScript channel without DevTools**: a function for pages, process messages and script results, so that an
    embedder needs neither DevTools nor code of its own in the render process. Asked for by an embedder on 2026-12-12
    (its web pages check for hangs, wait for a paint, evaluate scripts and run a script before the page's own, all

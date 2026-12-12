@@ -60,7 +60,57 @@ public sealed unsafe class CefBrowser : CefObject
         }
     }
 
+    /// <summary>
+    /// The history has an entry before the current one. CEF keeps the value from the last change of the loading state
+    /// (canGoBack of CefLoadHandler.OnLoadingStateChange) and counts every entry: it is also true when
+    /// <see cref="GoBack"/> steps over all of them and goes nowhere.
+    /// </summary>
+    public bool CanGoBack
+    {
+        get
+        {
+            var self = Self;
+            return self->can_go_back(self) != 0;
+        }
+    }
+
+    /// <summary>
+    /// The history has an entry after the current one. CEF keeps the value from the last change of the loading state
+    /// (canGoForward of CefLoadHandler.OnLoadingStateChange).
+    /// </summary>
+    public bool CanGoForward
+    {
+        get
+        {
+            var self = Self;
+            return self->can_go_forward(self) != 0;
+        }
+    }
+
     private cef_browser_t* Self => (cef_browser_t*)NativePtr;
+
+    /// <summary>
+    /// Navigates back in the history as the back button of Chrome does: over the entries that a page left without a
+    /// user gesture, by a navigation or history.pushState of its own (a page that leads on by itself, such as / to
+    /// /login on load); history.back() of the page does not skip them. Does nothing when no entry is left to go to,
+    /// whatever <see cref="CanGoBack"/> says. The navigation is asynchronous: CefDisplayHandler.OnAddressChange and the
+    /// load handler report it.
+    /// </summary>
+    public void GoBack()
+    {
+        var self = Self;
+        self->go_back(self);
+    }
+
+    /// <summary>
+    /// Navigates forward in the history, over the same entries as <see cref="GoBack"/>. Does nothing when there is no
+    /// entry after the current one. The navigation is asynchronous, as with <see cref="GoBack"/>.
+    /// </summary>
+    public void GoForward()
+    {
+        var self = Self;
+        self->go_forward(self);
+    }
 
     /// <summary>
     /// The browser host, used in the browser process.

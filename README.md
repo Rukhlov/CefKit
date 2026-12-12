@@ -111,6 +111,13 @@ Rules of the road:
     `CefRenderHandler.OnPopupSize`; the embedder draws them over the view. Input inside their rectangle goes to them.
   - Without a parent window CEF cannot show its context menu (it logs an error and cancels the menu): a
     `CefContextMenuHandler` clears the model. File dialogs: a `CefDialogHandler` answers them.
+- **History.** `CefBrowser.GoBack` and `GoForward` step as the buttons of Chrome do: over the entries that a page
+  left by itself, without a user gesture (a page that leads on during its load); `history.back()` of the page does
+  not skip them. `CanGoBack` and `CanGoForward` are the flags of the last `CefLoadHandler.OnLoadingStateChange`, which
+  same-document navigations (`history.pushState`) bring too; they count every entry, so `CanGoBack` is true where
+  `GoBack` goes nowhere, such as in a browser whose first page added an entry during its load.
+  `CefDisplayHandler.OnAddressChange` comes after every navigation of the main frame, same-document ones included;
+  `CefLoadHandler.OnLoadStart` comes right before it only for a new document.
 - **Windows.**
   - An executable that runs CEF declares Windows 10 compatibility and per-monitor (v2) DPI awareness in its
     manifest, as `cefkit-helper` does (`src/CefKit.Helper/app.manifest`). A sub-process executable without them

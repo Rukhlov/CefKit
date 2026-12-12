@@ -129,6 +129,11 @@ internal sealed class SmokePage
     /// </summary>
     public InputEvents Input { get; } = new();
 
+    /// <summary>
+    /// What the handlers saw of navigation (loading states with their history flags, load starts, addresses).
+    /// </summary>
+    public HistoryEvents History { get; } = new();
+
     public TaskCompletionSource<CefBrowser> Created { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public TaskCompletionSource Closed { get; } = NewSignal();
@@ -232,6 +237,17 @@ internal sealed class SmokePage
 
     private sealed class LoadHandler(SmokePage page) : CefLoadHandler
     {
+        protected override void OnLoadingStateChange(CefBrowser browser, bool isLoading, bool canGoBack, bool canGoForward) =>
+            page.History.OnLoadingState(isLoading, canGoBack, canGoForward);
+
+        protected override void OnLoadStart(CefBrowser browser, CefFrame frame, int transitionType)
+        {
+            if (frame.IsMain)
+            {
+                page.History.OnLoadStart(frame.Url);
+            }
+        }
+
         protected override void OnLoadEnd(CefBrowser browser, CefFrame frame, int httpStatusCode)
         {
             if (frame.IsMain && !frame.Url.StartsWith("chrome://", StringComparison.Ordinal))
@@ -251,6 +267,8 @@ internal sealed class SmokePage
 
     private sealed class DisplayHandler(SmokePage page) : CefDisplayHandler
     {
+        protected override void OnAddressChange(CefBrowser browser, CefFrame frame, string url) => page.History.OnAddress(url);
+
         protected override void OnTitleChange(CefBrowser browser, string title) => page.Input.OnTitle(title);
 
         protected override bool OnConsoleMessage(CefBrowser browser, CefLogSeverity level, string message, string source, int line)

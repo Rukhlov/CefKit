@@ -33,7 +33,7 @@ State and the work that is left: `ROADMAP.md`. Keep it current when a step is do
   `build/CefKit.Runtime.<rid>.targets`: `runtime/**` of the package next to the output and publish directory for
   that RID, or for a RID-less build on that OS; opt-out `CefKitCopyRuntime=false`; chmod of the helper on Linux.
 - `samples/CefKit.Smoke` — end-to-end check with a real CEF: off-screen (`SmokeRun`, with input on a page of its own:
-  `InputRun`), or on Windows in a child window of a test window (`--windowed`: `WindowedRun`, `TestWindow`, which
+  `InputRun`, and the history in browsers of its own: `HistoryRun`), or on Windows in a child window of a test window (`--windowed`: `WindowedRun`, `TestWindow`, which
   also hands back a foreground Chromium takes), or the JavaScript channel in off-screen browsers (`--channel`:
   `ChannelRun`); on Linux also the signal handlers of .NET after the initialization (`SignalCheck`);
   `samples/CefKit.Smoke.Packages` — the same sources built from `nupkgs/` (own packages folder
