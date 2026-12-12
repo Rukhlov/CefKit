@@ -1,6 +1,6 @@
 # Roadmap
 
-State on 2026-12-02 and the work that is left, written so that it can go on from another machine. Decisions and
+State on 2026-12-12 and the work that is left, written so that it can go on from another machine. Decisions and
 findings that the code does not show are recorded here as well.
 
 ## State
@@ -33,7 +33,7 @@ findings that the code does not show are recorded here as well.
     makes its widget window (`Chrome_WidgetWin_1`, a child of the browser window) the foreground window, 1 ms after
     `OnSetFocus` (navigation), which the focus handler refuses; `WS_EX_NOACTIVATE` added to that window changes
     nothing. Not seen after the kill in the same run: Chromium seems to treat its widget as still active. It is
-    Chromium's, not the binding's: Polywall saw the same with CefSharp. The smoke check's test window hands the
+    Chromium's, not the binding's: an embedder saw the same with CefSharp. The smoke check's test window hands the
     foreground back (a foreground event hook; this process may do it while it holds the foreground) and fails only
     if a window of another process keeps it lost.
 - Packages (`eng/pack.ps1`): `CefKit` 0.1.0 and `CefKit.Runtime.<rid>` 156.0.15.2 (with the helper's manifest),
@@ -53,8 +53,8 @@ findings that the code does not show are recorded here as well.
   3301b02 (`pwsh eng/pack.ps1 -Package CefKit`), on nuget.org since 2026-12-02 (uploaded by hand): the unit tests pass
   on Windows (the two signal tests are Linux only), the smoke check built from the 0.3.0 packages passes on Windows
   (off-screen with every input check, `--shared-texture`, `--windowed`) and in WSL (Ubuntu 26.04), there with
-  `SignalCheck`; the `CefKit.dll` nuget.org serves is the packed one byte for byte. Asked for by an embedder (Polywall's
-  web plugins on Linux and Windows: an operator's mouse and keys in their pages):
+  `SignalCheck`; the `CefKit.dll` nuget.org serves is the packed one byte for byte. Asked for by an embedder (its
+  pages on Linux and Windows: an operator's mouse and keys in them):
   - `CefBrowserHost`: `SendMouseMoveEvent`, `SendMouseClickEvent`, `SendMouseWheelEvent`, `SendCaptureLostEvent`,
     `SendKeyEvent`, `ImeCommitText` (the replacement range and cursor position of the C API are for macOS only:
     `CefRange::InvalidRange()` and 0 go to CEF); `CefMouseEvent`, `CefKeyEvent`, `CefEventFlags`,
@@ -123,7 +123,7 @@ findings that the code does not show are recorded here as well.
      800 pixels; Ozone X11 on the Xwayland of a headless cage on the Intel GPU, `--use-angle=gl-egl`), NVIDIA
      block-linear (`0x0300000000606014`; Ozone Wayland under GNOME). The descriptors are dma-bufs (`fstatfs` gives
      `DMA_BUF_MAGIC`); the capturer cycles two buffers and every call gets a new descriptor, valid during the call.
-   - Found on 2026-11-29 by an embedder (Polywall's web plugin for Linux: CEF on Ozone Wayland against its own
+   - Found on 2026-11-29 by an embedder (its pages on Linux: CEF on Ozone Wayland against its own
      headless cage on the GPU of the consumer, frames copied on the GPU in the callback), runtime 156.0.15.2:
      - With `--ozone-platform=wayland` frames without shared textures come to `OnPaint` as well, and
        `--use-angle=gl-egl` works. The compositor is needed at start only: after it is killed pages still open and a
@@ -185,6 +185,75 @@ findings that the code does not show are recorded here as well.
    - The 0.2.0 packages (2026-11-29): the unit tests and the smoke check from the packages pass on Windows; in WSL
      (Ubuntu 26.04, kernel 6.18) the smoke check passes, and there CEF also replaced SIGPIPE, which is put back with
      the four above. CI of the change: not checked.
+8. **History of a browser**: `CefBrowser.GoBack`, `GoForward`, `CanGoBack`, `CanGoForward` over `go_back`,
+   `go_forward`, `can_go_back`, `can_go_forward` of `cef_browser_t`. Asked for by an embedder on 2026-12-03 (its
+   web pages: back and forward of an operator). Not a version of its own (0.3.0 is on nuget.org): the wrappers go with
+   the next version that is needed for something else; the same embedder may ask next for `OnBeforePopup` with all of
+   its arguments, `OnBeforePopupAborted` and `GetAuthCredentials`. Until then it steps through DevTools
+   (`Page.getNavigationHistory`, then `Page.navigateToHistoryEntry` on the adjacent entry) and reads the history the
+   same way after every address change.
+   - What the native step changes, by the CEF master sources (`libcef/browser/browser_host_base.cc` and
+     `browser_contents_delegate.cc`, read on 2026-12-03): `GoBack()` checks `IsNavigationLocked` and calls
+     `GetController().CanGoBack()`, then `GetController().GoBack()` of Chromium, which skips the entries a page added
+     without a user gesture (`should_skip_on_back_forward_ui`, the history manipulation intervention), as Chrome's
+     back button does — known from a summary of `navigation_controller_impl.cc`, not read verbatim. `GoToIndex` (what
+     `Page.navigateToHistoryEntry` does) and `history.back()` do not skip: on a page that leads on by itself (a script
+     sends `/` to `/login` on load) a DevTools step back lands on it, and it leads on again; `GoBack` steps over it.
+   - The flags gain nothing: `CanGoBack()` and `CanGoForward()` return `can_go_back_` and `can_go_forward_`, cached by
+     `CefBrowserContentsDelegate::LoadingStateChanged` from raw indices (`GetLastCommittedEntryIndex() > 0`,
+     `< GetEntryCount() - 1`), the values `OnLoadingStateChange` reports. So they can disagree with `GoBack` (true while
+     every earlier entry is skippable and `GoBack` goes nowhere), and nothing in `browser_contents_delegate.cc` updates
+     them after a same-document navigation (`history.pushState`); whether Chromium calls `LoadingStateChanged` for one
+     is not checked. Say both in the XML docs of the wrappers.
+   - Seen in the same sources: `OnAddressChange` comes after every main-frame navigation without a net error, the
+     same-document ones included, and `OnLoadStart` right before it only for a new document — an embedder tells the
+     two apart that way. Worth a sentence in the docs of `CefDisplayHandler.OnAddressChange`.
+   - Checks: unit tests through fake CEF objects (each call goes to its struct member); the smoke check on pages of its
+     own — two documents and a `pushState`: back and forward, the flags after each load and after `pushState`, and a
+     page that adds an entry by a script on load: does `GoBack` step over it, what do the flags say. An embedder can
+     try the wrappers before the release with `-p:CefKitSource=true` (the sources of the clone against the published
+     runtime).
+9. **A JavaScript channel without DevTools**, in `cefkit-helper`: a function for pages, process messages and script
+   results, so that an embedder needs neither DevTools nor code of its own in the render process. Asked for by an
+   embedder on 2026-12-12 (its web pages check for hangs, wait for a frame, evaluate scripts and run a script before
+   the page's own, all through DevTools now). Not started; item 8 can go in the same version.
+   - Why: DevTools is a debugger's protocol. With `Runtime.enable` a session keeps the arguments of every `console.*`
+     call while the document lives (a page that logs for weeks grows without end), so a binding (`Runtime.addBinding`,
+     which new documents get only while Runtime is enabled) can be on only for a while. DevTools messages wait until a
+     navigation commits, so a hang check stays silent all through a slow navigation (the old renderer would answer a
+     channel of its own, as CefSharp's did). Some of the methods are experimental.
+   - Design, small on purpose (no binding of .NET objects into JavaScript, as CefSharp has):
+     - The embedder passes the settings of the channel in `extra_info` of `CreateBrowser` (the C API has it, the
+       wrapper does not yet); the helper gets them in `OnBrowserCreated`, before any document.
+     - `OnContextCreated`, before the page's scripts: one native function, page to embedder, then a small JavaScript
+       layer of CefKit, then the embedder's script, if any. The layer gives the page `query(string)` returning a
+       promise, `post(string)` and `onmessage`; ids, promises and JSON live in JavaScript.
+     - Embedder to page: a process message, and in the helper `Eval` in the context of the frame.
+     - A script result: the layer runs the code as an async function, awaits it and sends the JSON back through the
+       same function, so results and promises need neither DevTools nor JSON in native code.
+     - `OnContextReleased` rejects the pending queries of that document; timeouts stay with the embedder.
+     - V8 surface: `Eval`, creating a function and a string, reading a string, setting a value on the global object,
+       the handler callback, the text of an exception. The generated interop has all of it
+       (`cef_render_process_handler_t`, `get_v8_context`, `eval`, `cef_v8_value_create_function`,
+       `send_process_message`): only the managed layer is left to write.
+   - Work, by an estimate on 2026-12-12 (the managed layer is about 4,400 lines, the helper 25):
+     - wrappers: a process message and a list value, a dictionary value for `extra_info` and `CreateBrowser` with it,
+       `CefClient.OnProcessMessageReceived`, `CefFrame.SendProcessMessage`, a render process handler (browser created,
+       context created and released, process message), the V8 surface — 600–900 lines with XML docs, 1–1.5 days;
+     - the channel: its helper side and embedder side, the JavaScript layer, the message format — 400–600 lines, about
+       a day;
+     - checks: unit tests through fake CEF objects, the logic of the channel apart from CEF; the smoke check — a page
+       calls the embedder and gets an answer, a script result with a promise, an exception as an error, a navigation
+       and a crashed renderer reject what is pending — on Windows and Linux in CI; about a day;
+     - the release: a CefKit version and a new runtime revision on both RIDs (the helper changes); a few hours, mostly
+       waiting.
+
+     About a week with the embedder's side (1–1.5 days).
+   - Unknowns: V8 values and contexts are valid on the render thread only and until `OnContextReleased`, and a mistake
+     there crashes the renderer; new callbacks out of V8 in the NativeAOT helper; whether `OnContextCreated` comes for
+     the frame of the PDF viewer (an extension frame) — if it does, the channel can drive the viewer as well.
+   - The README's "with no code in the render process" changes; the helper stays generic, with no code of an
+     application.
 
 Out of scope: builds with proprietary codecs (H.264, AAC, HEVC). CefKit ships standard CEF builds only; a build with
 codecs is a separate runtime package with the same layout, built and distributed by whoever licenses the codecs.
