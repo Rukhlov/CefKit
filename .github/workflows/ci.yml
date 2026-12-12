@@ -1,8 +1,9 @@
 name: ci
 
 on:
+  # Every branch, so that a branch is checked before it goes to main
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
 
 jobs:
