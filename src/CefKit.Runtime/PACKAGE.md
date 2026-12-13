@@ -24,7 +24,7 @@ CefRuntime.Load();                                   // libcef next to the appli
 var settings = new CefSettings { BrowserSubprocessPath = CefRuntime.HelperPath };
 ```
 
-The version is the CEF version and a package revision: `156.0.15.1` is CEF 156.0.15. CefKit selects its pinned CEF
+The version is the CEF version and a package revision: `158.0.7.1` is CEF 158.0.7. CefKit selects its pinned CEF
 API version when it loads libcef and fails clearly if this runtime does not support it.
 
 No proprietary codecs (H.264, AAC, HEVC): a build with them is a separate runtime, and its patent licensing is the

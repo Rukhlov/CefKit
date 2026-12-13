@@ -21,7 +21,7 @@ State and the work that is left: `ROADMAP.md`. Keep it current when a step is do
   and the helper next to samples and tests.
 - `eng/pack.ps1` — packages into `nupkgs/`: `CefKit` (managed, any OS) and `CefKit.Runtime.<rid>` of the current
   OS (CEF minimal distribution without import libraries and sandbox executables, plus the helper, staged in
-  `artifacts/runtime/<rid>`; `libcef.so` stripped). Runtime version: CEF version + `runtimeRevision` (156.0.15.1).
+  `artifacts/runtime/<rid>`; `libcef.so` stripped). Runtime version: CEF version + `runtimeRevision` (158.0.7.1).
 - `src/CefKit/` — `CefRuntime` (load, API check, helper path, initialize, threads; on Linux it puts back the signal
   dispositions Chromium replaces during the initialization, `Native/SignalDispositions.cs`; exceptions of callbacks
   without subscribers go to the CEF log, `Native/CefLog.cs`, also from render processes), `CefHandler`
@@ -72,4 +72,4 @@ the Windows runtime) and `packages-Linux` (the Linux runtime).
   objects passed into CEF get a new reference (`AddRefNative`); objects returned by CEF are owned by the wrapper.
 - Package versions only in `Directory.Packages.props`.
 - No proprietary codecs here: CefKit ships standard CEF builds only.
-- nuget.org accepts packages up to 250 MB: `pack.ps1` warns above it (the Windows runtime is 183 MB).
+- nuget.org accepts packages up to 250 MB: `pack.ps1` warns above it (the Windows runtime is 190 MB).

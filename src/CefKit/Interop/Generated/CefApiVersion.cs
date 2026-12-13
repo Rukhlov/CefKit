@@ -14,7 +14,7 @@ public static class CefApiVersion
     /// <summary>
     /// CEF version whose headers were used for generation.
     /// </summary>
-    public const string CefVersion = "156.0.15+gcf671c0+chromium-156.0.8078.80";
+    public const string CefVersion = "158.0.7+g8900448+chromium-158.0.8127.108";
 
     /// <summary>
     /// cef_api_hash(Value, 0) of libcef on Windows.

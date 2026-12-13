@@ -66,7 +66,7 @@ public sealed class CefPopupRequest
     /// </summary>
     public CefBrowserSettings? Settings { get; set; }
 
-    // no_javascript_access is left as CEF gives it: with CEF 156 a window of window.open whose opener is not
-    // suppressed never loads when it is set (Chromium leaves showing it to the opener's renderer, which it told to
-    // ignore the window), and with a suppressed opener it changes nothing
+    // no_javascript_access is left as CEF gives it: with CEF 156 (and by its code Chromium 158) a window of
+    // window.open whose opener is not suppressed never loads when it is set (Chromium leaves showing it to the
+    // opener's renderer, which it told to ignore the window), and with a suppressed opener it changes nothing
 }

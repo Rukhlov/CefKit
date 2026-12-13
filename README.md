@@ -33,7 +33,7 @@ is the distributor's responsibility.
 
 A runtime package copies its files next to the application output and to the publish directory: for its runtime
 identifier, or for a build without one on the matching OS (`<CefKitCopyRuntime>false</CefKitCopyRuntime>` turns
-this off). Its version is the CEF version and a package revision (`156.0.15.1`: CEF 156.0.15, revision 1, which is
+this off). Its version is the CEF version and a package revision (`158.0.7.1`: CEF 158.0.7, revision 1, which is
 `runtimeRevision` in `cef-version.json`); `CefKit` loads any libcef that supports its pinned CEF API version.
 On Linux `libcef.so` is stripped of debug symbols: 1.4 GB with them.
 
@@ -122,7 +122,8 @@ Rules of the road:
 - **Popups.** CEF makes a popup a top-level window, also for an off-screen opener. `CefLifeSpanHandler.OnBeforePopup`
   with a `CefPopupRequest` keeps it off-screen (`WindowInfo = CefWindowInfo.Offscreen()`; its client, the opener's
   unless `Client` gives another, needs a render handler), gives it settings of its own, or cancels it.
-  `no_javascript_access` is not offered: with CEF 156 a window of `window.open` with it set never loads.
+  `no_javascript_access` is not offered: with CEF 156 a window of `window.open` with it set never loads, and
+  Chromium 158 has the same code.
 - **History.** `CefBrowser.GoBack` and `GoForward` step as the buttons of Chrome do: over the entries that a page
   left by itself, without a user gesture (a page that leads on during its load); `history.back()` of the page does
   not skip them. `CanGoBack` and `CanGoForward` are the flags of the last `CefLoadHandler.OnLoadingStateChange`, which

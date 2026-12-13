@@ -5,8 +5,10 @@ findings that the code does not show are recorded here as well.
 
 ## State
 
-- Generated interop for CEF 156.0.15 (CEF API version 15600), the managed layer, the NativeAOT `cefkit-helper`,
-  576 unit tests on Linux.
+- Generated interop for CEF API version 15600 (from the CEF 158.0.7 headers; those of 156.0.15 gave the same), the
+  managed layer, the NativeAOT `cefkit-helper`, 576 unit tests on Linux. The runtime is CEF 158.0.7 in `main` (item
+  5); the published runtime packages are 156.0.15.2. The observations below were made with CEF 156.0.15, those of
+  item 5 with 158.0.7.
 - The smoke check (`samples/CefKit.Smoke`), off-screen:
   - Windows (development machine and CI): 60 fps with CPU frames and with D3D11 shared textures, JavaScript through
     DevTools, a crashed renderer reported in 5–36 ms, reload in about 20 ms. With the .NET executable as the
@@ -86,11 +88,13 @@ findings that the code does not show are recorded here as well.
   `OnBeforePopup`, which kept a reference to the client for every popup (a browser that refused popups never let its
   client go), the history of a browser (item 8, commit ee12990), the CEF log for exceptions of callbacks without
   subscribers (item 9, "The CEF log", commit df8515a), popups with all of the arguments of `OnBeforePopup` (item 9,
-  "Popups", commit e5de51a) and the helper in process lists (item 10). CI runs on pushes to every branch since commit
-  ecc6fff and checks the channel (`--channel`) on both systems; it passed for ecc6fff on the branch and on `main`, for
-  ee12990 with the history checks and for e5de51a with the log and popup checks. Next release, 0.4.0, begun on
-  2026-12-13: items 8, 9 and 10 (done), with the runtime moved to CEF 156.0.30 (item 9, "The release"), which the
-  runtime packages need anyway: their helper and targets changed with item 10.
+  "Popups", commit e5de51a), the helper in process lists (item 10, commit 165ab7a) and the runtime on CEF 158.0.7
+  (item 5). CI runs on pushes to every branch since commit ecc6fff and checks the channel (`--channel`) on both
+  systems; it passed for ecc6fff on the branch and on `main`, for ee12990 with the history checks, for e5de51a with
+  the log and popup checks, and for 165ab7a. Next release, 0.4.0, begun on 2026-12-13: items 8, 9 and 10 (done),
+  with the runtime on CEF 158.0.7 (runtime 158.0.7.1, decided instead of 156.0.30), which the runtime packages need
+  anyway: their helper and targets changed with item 10. Left: `VersionPrefix` 0.4.0, the packages of both systems
+  from one commit, the checks from them, the upload.
 
 ## Next
 
@@ -139,13 +143,15 @@ findings that the code does not show are recorded here as well.
        crashed GPU process comes back on the same render node.
      - A frame is top-down (row 0 is the top row). Imported as an EGL image and a 2D texture in a context of the same
        GPU: NVIDIA block-linear `0x0300000000606014`, Intel as the driver laid it out.
-     - A frame can arrive before the GPU has drawn it (chromiumembedded/cef#4313, closed on 2026-11-12 with CEF commit
-       57389f0 "osr: linux: Send native-handle frames after GPU work completes" on master, milestone M158; not in
-       156.0.15). Mesa puts an implicit fence on the dma-buf: under a heavy WebGL page the write was still pending in
-       497 of 498 frames (`DMA_BUF_IOCTL_EXPORT_SYNC_FILE`, 9 ms on average), and a reader on the same GPU is ordered
-       after it. The NVIDIA driver puts none (never pending), and a frame copied too early is black: 0 of about 738
-       copies for pages drawn faster than the frame period, 3–6% when the GPU is overloaded (27 ms per frame), 2 of
-       624 during 30 quick resizes; on Intel 0. Check again with a runtime that has the fix (item 5).
+     - A frame can arrive before the GPU has drawn it (chromiumembedded/cef#4313, closed on 2026-11-12). Mesa puts an
+       implicit fence on the dma-buf: under a heavy WebGL page the write was still pending in 497 of 498 frames
+       (`DMA_BUF_IOCTL_EXPORT_SYNC_FILE`, 9 ms on average), and a reader on the same GPU is ordered after it. The NVIDIA
+       driver puts none (never pending), and a frame copied too early is black: 0 of about 738 copies for pages drawn
+       faster than the frame period, 3–6% when the GPU is overloaded (27 ms per frame), 2 of 624 during 30 quick
+       resizes; on Intel 0. The fix (the capturer waits for the GPU work for native-handle shared images too) is
+       Chromium's crrev.com/c/8589742, in Chromium from 158.0.8127.0, so in the 158.0.7 runtime of 0.4.0; CEF 156
+       carries it as a patch (commit 57389f0 on branch 8078, "This carries crrev.com/c/8589742": in 156.0.34, not in
+       156.0.15). Not checked yet with a runtime that has it: a native Linux machine with an NVIDIA GPU.
    - Left: the smoke check prints the plane count and format only: print the modifier and plane layout and check the
      descriptor; the pixels of a GPU frame are not checked yet. A GBM device for the headless platform needs no
      patched CEF any more: Chromium commit 0e79b9ec4c16 "ozone/headless: Support GBM native pixmaps on Linux"
@@ -156,12 +162,27 @@ findings that the code does not show are recorded here as well.
    a workflow job on a version tag that takes the `packages-Windows` and `packages-Linux` artifacts and pushes them
    with `--skip-duplicate`; reserve the `CefKit` ID prefix. Public packages go to nuget.org: GitHub Packages needs a
    token even to read public NuGet packages.
-5. **CEF updates.** Patch releases of 156 need no regeneration (156.0.30 with Chromium 156.0.8078.96 is already on
-   the CDN). For long support the next branch is the LTS 160 when it is out (an LTS lives about nine months; 150 is
-   supported until April 2027): new `apiVersion`, regeneration, `runtimeRevision` back to 1. The mouse functions of
-   the host are deprecated in CEF master: "Use SendMouseEvent with CefMouseInputEvent instead", `SendWheelEvent`
-   with `CefWheelInputEvent` for the wheel, both `CEF_API_ADDED(15800)` (`include/cef_browser.h` of master, read on
-   2026-12-02): `CefBrowserHost` moves to them with the new API version.
+5. **CEF updates.** On 2026-12-13 the runtime moved to CEF 158.0.7 (Chromium 158.0.8127.108, stable since
+   2026-12-03; runtime 158.0.7.1, in 0.4.0), decided instead of 156.0.30: the newest stable branch, for the same work.
+   The CDN had then 158.0.7, 156.0.34 (2026-12-05), the LTS 150.0.25, and nothing of 160 yet (branch 8195 exists).
+   - The interop stays at API version 15600: CEF 158 supports 13300 to 15800 (`cef_api_versions.json` of branch
+     8127), and its hashes of 15600 are those of branch 8078, the ones `CefApiVersion` checks. Regenerated from the
+     158.0.7 headers at 15600, every generated file is the same but the CEF version in `CefApiVersion.cs`.
+   - Checked with 158.0.7 on Windows: the unit tests; the smoke check off-screen (also `--shared-texture`,
+     `--disable-gpu`, `--self-subprocess`), `--windowed` and `--channel` (also with `--self-subprocess`); the
+     packages (the Windows runtime 190 MB, under the 250 MB of nuget.org) and the smoke check from them (also
+     `--shared-texture` and `--channel`). Of four runs with `--self-subprocess` the first ended in a timeout, its step
+     not seen; the other three passed, the crash reported in 73–80 ms (Windows Error Reporting holding the crashed
+     .NET process, as in State, is the likely cause). Sub-processes took 202 MB of private memory in five processes,
+     against 169 MB in four with 156.0.15. In WSL (Ubuntu 24.04, Xvfb, `--disable-gpu`): the unit tests, the smoke
+     check (the crash reported in 256 ms; the signal handlers put back as before: SIGHUP, SIGINT, SIGPIPE, SIGTERM,
+     SIGCHLD), `--channel` and `--self-subprocess` (the crash in 349 ms); the Linux runtime (160 MB, `libcef.so`
+     stripped from 1,424 to 272 MB) and the smoke check from the packages.
+   - Next: patch releases of 158 need no regeneration; for long support the LTS 160 when it is out (an LTS lives about
+     nine months; 150 is supported until April 2027). API version 15800 brings the unified input API of
+     chromiumembedded/cef#4306: `SendMouseEvent` with `CefMouseInputEvent` (the old mouse functions are deprecated),
+     `SendWheelEvent` with `CefWheelInputEvent`, `CefKeyboardInputEvent`, touch events for windowed browsers.
+     `CefBrowserHost` moves to them with the API version, regenerated.
 6. **Windowed browsers on Linux** (an X11 parent), if an embedder needs them: the windowed smoke check is Windows
    only. Windows: the windowed step of CI is new with the change that added it; see that its run passes (an
    interactive desktop is assumed; the pixel check reports itself skipped where the screen cannot be read).
@@ -258,7 +279,7 @@ findings that the code does not show are recorded here as well.
        log" under Implementation.
      - The release: one version with items 8 and 10, with the runtime moved to CEF 156.0.30 at the same time
        (runtime 156.0.30.1, see item 5) and the interop regenerated from its headers: one upload of the runtime
-       packages instead of two.
+       packages instead of two. Changed on 2026-12-13: CEF 158.0.7 instead (runtime 158.0.7.1, item 5).
    - Design, small on purpose (no binding of .NET objects into JavaScript and no JavaScript functions handed to .NET,
      as CefSharp has):
      - The render process side is in CefKit: `CefRuntime.ExecuteProcess` installs it in render processes, so
@@ -391,8 +412,9 @@ findings that the code does not show are recorded here as well.
          created (`OnAfterCreated`) but never navigates, no channel, no frames, and closing it does not finish while
          its opener lives. Chromium 156 (`RenderFrameHostImpl::CreateNewWindow`, `WebContentsImpl::CreateNewWindow`)
          puts such a window in a new browsing instance and tells the opener's renderer to ignore it, but shows and
-         navigates it itself only when the opener is suppressed (noopener), when the flag changes nothing. CefKit
-         leaves CEF's value; a property can come later without breaking anyone. CEF's header says "set to false"
+         navigates it itself only when the opener is suppressed (noopener), when the flag changes nothing; Chromium
+         158.0.8127.108 has the same code (read, not run). CefKit leaves CEF's value; a property can come later without
+         breaking anyone. CEF's header says "set to false"
          where it means true.
        - Checks: unit tests (`CefPopupTests`, through the struct): what the request carries, an embedder of the old
          overload, what the handler sets reaching CEF's window info and settings (the size and the rest kept), the
@@ -447,7 +469,8 @@ findings that the code does not show are recorded here as well.
        calls the embedder and gets an answer, a script result with a promise, an exception as an error, a document
        without scripts, a cross-origin navigation and a crashed render process fail what is pending, a popup — on
        Windows and Linux in CI; 1–1.5 days;
-     - the release: a CefKit version and the 156.0.30.1 runtime on both RIDs; a few hours, mostly waiting.
+     - the release: a CefKit version and the 158.0.7.1 runtime on both RIDs (156.0.30.1 in the estimate); a few hours,
+       mostly waiting.
 
      About 4–5 days left after the prototype, then the embedder's side (1–1.5 days). Done on 2026-12-13: the
      wrappers, the channel, the checks, the CEF log and popups; left: the release.

@@ -1,5 +1,5 @@
 {
-  "cefVersion": "156.0.15+gcf671c0+chromium-156.0.8078.80",
+  "cefVersion": "158.0.7+g8900448+chromium-158.0.8127.108",
   "apiVersion": 15600,
-  "runtimeRevision": 2
+  "runtimeRevision": 1
 }

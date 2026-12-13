@@ -50,7 +50,7 @@ public static unsafe partial class CefRuntime
     public static IReadOnlyList<string> RestoredSignals => s_restoredSignals;
 
     /// <summary>
-    /// Full version of the loaded libcef, e.g. 156.0.15+gcf671c0+chromium-156.0.8078.80.
+    /// Full version of the loaded libcef, e.g. 158.0.7+g8900448+chromium-158.0.8127.108.
     /// </summary>
     public static string Version
     {
@@ -62,7 +62,7 @@ public static unsafe partial class CefRuntime
     }
 
     /// <summary>
-    /// Chromium version of the loaded libcef, e.g. 156.0.8078.80.
+    /// Chromium version of the loaded libcef, e.g. 158.0.8127.108.
     /// </summary>
     public static Version ChromiumVersion
     {
