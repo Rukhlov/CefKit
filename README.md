@@ -43,8 +43,8 @@ runtime package copies it under that name and passes the name on to `CefRuntime.
 through `runtimeconfig.json` (built in with NativeAOT), so it needs the CefKit of the same release. The Processes
 tab of the Task Manager shows the description of the helper, "CefKit browser sub-process", whatever its name.
 
-The packages are not on nuget.org yet: `pwsh eng/pack.ps1` puts them in `nupkgs/`, and CI uploads them as the
-`packages-Windows` and `packages-Linux` artifacts of every run.
+The packages are on [nuget.org](https://www.nuget.org/packages/CefKit). `pwsh eng/pack.ps1` puts them in `nupkgs/`,
+and CI uploads them as the `packages-Windows` and `packages-Linux` artifacts of every run.
 
 ## Using it
 
