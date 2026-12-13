@@ -106,6 +106,10 @@ Rules of the road:
 - **Command line.** Chromium switches go in `CefApp.OnBeforeCommandLineProcessing`. The browser process command
   line has CEF's switches there already, among them `--disable-features` with the features CEF turns off:
   `AppendSwitch` replaces a value (the last one counts), `AppendToListSwitch` adds to such a list.
+  - With CEF 158 Chrome's component extension "Gemini in Chrome" runs a service worker from the start, in an
+    extension process of its own (about 20 MB of private memory, one per application). CEF leaves it on; for the
+    browser process (empty process type) `commandLine.AppendToListSwitch("disable-features", "ApiGlicPrivate")`
+    turns it off.
 - **Input of off-screen browsers.** The host takes it from any thread (`SendMouseMoveEvent`, `SendMouseClickEvent`,
   `SendMouseWheelEvent`, `SendKeyEvent`, `ImeCommitText`); points are relative to the view, in DIP. Seen with
   CEF 156 on Linux (the smoke check):

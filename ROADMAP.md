@@ -174,10 +174,21 @@ findings that the code does not show are recorded here as well.
      `--shared-texture` and `--channel`). Of four runs with `--self-subprocess` the first ended in a timeout, its step
      not seen; the other three passed, the crash reported in 73–80 ms (Windows Error Reporting holding the crashed
      .NET process, as in State, is the likely cause). Sub-processes took 202 MB of private memory in five processes,
-     against 169 MB in four with 156.0.15. In WSL (Ubuntu 24.04, Xvfb, `--disable-gpu`): the unit tests, the smoke
-     check (the crash reported in 256 ms; the signal handlers put back as before: SIGHUP, SIGINT, SIGPIPE, SIGTERM,
-     SIGCHLD), `--channel` and `--self-subprocess` (the crash in 349 ms); the Linux runtime (160 MB, `libcef.so`
-     stripped from 1,424 to 272 MB) and the smoke check from the packages.
+     against 169 MB in four with 156.0.15 (the counts of the smoke check, at its end). Sampled at the same moments of
+     the same run (Windows, the animated page): the same kinds of processes with the same memory each (GPU 93–96 MB,
+     network service about 14, storage service about 9, renderers 16–23), and with 158 one renderer more, started
+     0.3 s after the initialization with `--extension-process`: the service worker of Chrome's component extension
+     "Gemini in Chrome" (`admccjkmockfdflocgggjfgdacdodkdf`, `glic_extension`: "Enables seamless transitions to
+     gemini.google.com", permission `glicPrivate`, `externally_connectable` to gemini.google.com and
+     search.google.com), about 20 MB; one per application, not per request context. Chromium adds the extension
+     when the feature `ApiGlicPrivate` is on (`ComponentLoader::AddGlicExtension`), enabled by default in 156 and 158
+     alike, but with 156 its worker did not run (no such DevTools target). `--disable-features=ApiGlicPrivate`
+     removes it: five sub-processes, 154–157 MB, as with 156 (150–155 MB); `--disable-features=Glic` does not. CEF
+     turns off `GlicActorUi` (in the `--disable-features` of its sub-processes), not this. In WSL (Ubuntu 24.04,
+     Xvfb, `--disable-gpu`): the unit tests, the smoke check (the crash reported in 256 ms; the signal handlers put
+     back as before: SIGHUP, SIGINT, SIGPIPE, SIGTERM, SIGCHLD), `--channel` and `--self-subprocess` (the crash in
+     349 ms); the Linux runtime (160 MB, `libcef.so` stripped from 1,424 to 272 MB) and the smoke check from the
+     packages.
    - Next: patch releases of 158 need no regeneration; for long support the LTS 160 when it is out (an LTS lives about
      nine months; 150 is supported until April 2027). API version 15800 brings the unified input API of
      chromiumembedded/cef#4306: `SendMouseEvent` with `CefMouseInputEvent` (the old mouse functions are deprecated),
