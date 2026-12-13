@@ -6,9 +6,9 @@ findings that the code does not show are recorded here as well.
 ## State
 
 - Generated interop for CEF API version 15600 (from the CEF 158.0.7 headers; those of 156.0.15 gave the same), the
-  managed layer, the NativeAOT `cefkit-helper`, 576 unit tests on Linux. The runtime is CEF 158.0.7 in `main` (item
-  5); the published runtime packages are 156.0.15.2. The observations below were made with CEF 156.0.15, those of
-  item 5 with 158.0.7.
+  managed layer, the NativeAOT `cefkit-helper`, 576 unit tests on Linux. The runtime is CEF 158.0.7 (item 5): the
+  runtime packages 158.0.7.1 with `CefKit` 0.4.0 on nuget.org. The observations below were made with CEF 156.0.15,
+  those of item 5 with 158.0.7.
 - The smoke check (`samples/CefKit.Smoke`), off-screen:
   - Windows (development machine and CI): 60 fps with CPU frames and with D3D11 shared textures, JavaScript through
     DevTools, a crashed renderer reported in 5–36 ms, reload in about 20 ms. With the .NET executable as the
@@ -84,17 +84,22 @@ findings that the code does not show are recorded here as well.
     without the focus of the browser a click reaches the page and text does not; a move with a button held is a drag
     only with the button's flag; a wheel delta of 120 scrolls 120 pixels on Linux. On Windows (the 0.3.0 packages,
     2026-12-02) every check passes too, and the same delta scrolls 100 pixels there. CI: not checked.
-- `main` after 0.3.0, not released yet: the JavaScript channel (item 9, commit d985de3), the fix of
-  `OnBeforePopup`, which kept a reference to the client for every popup (a browser that refused popups never let its
-  client go), the history of a browser (item 8, commit ee12990), the CEF log for exceptions of callbacks without
-  subscribers (item 9, "The CEF log", commit df8515a), popups with all of the arguments of `OnBeforePopup` (item 9,
-  "Popups", commit e5de51a), the helper in process lists (item 10, commit 165ab7a) and the runtime on CEF 158.0.7
-  (item 5). CI runs on pushes to every branch since commit ecc6fff and checks the channel (`--channel`) on both
-  systems; it passed for ecc6fff on the branch and on `main`, for ee12990 with the history checks, for e5de51a with
-  the log and popup checks, and for 165ab7a. Next release, 0.4.0, begun on 2026-12-13: items 8, 9 and 10 (done),
-  with the runtime on CEF 158.0.7 (runtime 158.0.7.1, decided instead of 156.0.30), which the runtime packages need
-  anyway: their helper and targets changed with item 10. Left: `VersionPrefix` 0.4.0, the packages of both systems
-  from one commit, the checks from them, the upload.
+- `CefKit` 0.4.0 and the runtime packages 158.0.7.1, packed on 2026-12-13 from commit d4c021f, on nuget.org since
+  2026-12-13 (uploaded by hand; the runtimes took a while longer to appear than `CefKit`): `CefKit` and
+  `CefKit.Runtime.win-x64` (190 MB) on Windows (`pwsh eng/pack.ps1`), `CefKit.Runtime.linux-x64` (160 MB) in WSL
+  (Ubuntu 24.04, `pwsh eng/pack.ps1 -Package Runtime`), both from the clean tree of that commit. What nuget.org
+  serves is what was packed: every entry the same in size and CRC-32 (nuget.org adds its signature), `CefKit.dll`
+  and both helpers byte for byte. In
+  it: the JavaScript channel (item 9, commit d985de3), the fix of `OnBeforePopup`, which kept a reference to the
+  client for every popup (a browser that refused popups never let its client go), the history of a browser (item 8,
+  commit ee12990), the CEF log for exceptions of callbacks without subscribers (item 9, "The CEF log", commit
+  df8515a), popups with all of the arguments of `OnBeforePopup` (item 9, "Popups", commit e5de51a), the helper in
+  process lists (item 10, commit 165ab7a) and the runtime on CEF 158.0.7 (item 5, commit cd51d53; decided instead of
+  156.0.30). Checked from the packages: on Windows the unit tests, the smoke check off-screen with every input check,
+  `--shared-texture`, `--windowed` and `--channel`, a `win-x64` publish, `CefKitHelperName` and
+  `CefKitCopyRuntime=false` (no CEF file in the output); in WSL, with the `CefKit` package packed on Windows (the same
+  SHA-256), the smoke check with `SignalCheck` and `--channel`. CI runs on pushes to every branch since commit ecc6fff
+  and checks the channel (`--channel`) on both systems; it passed for ee12990, e5de51a, 165ab7a, cd51d53 and d4c021f.
 
 ## Next
 
@@ -226,7 +231,7 @@ findings that the code does not show are recorded here as well.
    - The 0.2.0 packages (2026-11-29): the unit tests and the smoke check from the packages pass on Windows; in WSL
      (Ubuntu 26.04, kernel 6.18) the smoke check passes, and there CEF also replaced SIGPIPE, which is put back with
      the four above. CI of the change: not checked.
-8. **History of a browser**: done on 2026-12-13, in `main` for 0.4.0. `CefBrowser.GoBack`, `GoForward`, `CanGoBack`
+8. **History of a browser**: done on 2026-12-13, in `CefKit` 0.4.0. `CefBrowser.GoBack`, `GoForward`, `CanGoBack`
    and `CanGoForward` over `go_back`, `go_forward`, `can_go_back` and `can_go_forward` of `cef_browser_t`. Asked for
    by an embedder on 2026-12-03 (its web pages: back and forward of an operator). Until 0.4.0 it steps through
    DevTools (`Page.getNavigationHistory`, then `Page.navigateToHistoryEntry` on the adjacent entry) and reads the
@@ -264,9 +269,9 @@ findings that the code does not show are recorded here as well.
    embedder needs neither DevTools nor code of its own in the render process. Asked for by an embedder on 2026-12-12
    (its web pages check for hangs, wait for a paint, evaluate scripts and run a script before the page's own, all
    through DevTools now). Implemented on 2026-12-13 with the decided API, in `main` since commit d985de3 (see
-   Implementation below), with the CEF log and popups since 2026-12-13 as well; left: the release with items 8 and
-   10. The design below was checked on 2026-12-12 against the sources of CEF branch 8078, of CefSharp's master and of
-   CEF's `CefMessageRouter`.
+   Implementation below), with the CEF log and popups since 2026-12-13 as well; released with items 8 and 10 in
+   `CefKit` 0.4.0. The design below was checked on 2026-12-12 against the sources of CEF branch 8078, of CefSharp's
+   master and of CEF's `CefMessageRouter`.
    - Why: DevTools is a debugger's protocol. With `Runtime.enable` a session keeps the arguments of every `console.*`
      call while the document lives (a page that logs for weeks grows without end; whether releasing the `console`
      object group bounds it is not checked), so a binding (`Runtime.addBinding`, which new documents get only while
@@ -484,7 +489,7 @@ findings that the code does not show are recorded here as well.
        mostly waiting.
 
      About 4–5 days left after the prototype, then the embedder's side (1–1.5 days). Done on 2026-12-13: the
-     wrappers, the channel, the checks, the CEF log and popups; left: the release.
+     wrappers, the channel, the checks, the CEF log and popups; released in `CefKit` 0.4.0.
    - Unknowns:
      - Answered by the prototype: callbacks out of V8 into managed code work in the NativeAOT helper and in a .NET
        executable, on Windows and Linux, as they do in CefSharp (Windows) and OutSystems CefGlue
@@ -502,9 +507,10 @@ findings that the code does not show are recorded here as well.
    - The README, `src/CefKit/PACKAGE.md` and the comment in `src/CefKit.Helper/CefKit.Helper.csproj` describe the
      channel now (no longer "with no code in the render process").
 10. **The helper in process lists**, in the release of item 9 (decided on 2026-12-12); the file keeps its name. Done
-    on 2026-12-13, in `main` for 0.4.0 (see Implementation below). In the 156.0.15.2 runtime the version resource of
-    `cefkit-helper.exe` has `FileDescription` "cefkit-helper", by default from the assembly name, and that is what
-    the Processes tab of the Windows Task Manager shows for every sub-process.
+    on 2026-12-13, in `CefKit` 0.4.0 and the 158.0.7.1 runtime packages (see Implementation below). In the
+    156.0.15.2 runtime the version resource of `cefkit-helper.exe` has `FileDescription` "cefkit-helper", by default
+    from the assembly name, and that is what the Processes tab of the Windows Task Manager shows for every
+    sub-process.
     - A description: `AssemblyTitle` "CefKit browser sub-process" in `src/CefKit.Helper/CefKit.Helper.csproj`.
       NativeAOT takes the version resource from the managed assembly (hence `OriginalFilename` and `InternalName`
       `cefkit-helper.dll`, which can stay).
